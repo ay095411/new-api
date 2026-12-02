@@ -1,0 +1,8 @@
+# Build the production service from this checkout.
+services:
+  new-api:
+    image: new-api:fork-local
+    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile

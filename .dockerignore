@@ -10,3 +10,10 @@ docs
 /web/node_modules
 /web/dist
 !THIRD-PARTY-LICENSES.md
+
+# Keep local runtime secrets and mounted data out of Docker builds.
+.env
+.env.*
+!.env.example
+/data/
+/logs/
