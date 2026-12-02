@@ -242,3 +242,42 @@ func TestLogFormattingPreservesLargeIntegerLexemes(t *testing.T) {
 		assert.Equal(t, unprivileged, adminLogs[0].Other)
 	})
 }
+
+// TestFormatUserLogsStripsUpstreamIdentity verifies that log owners do not
+// learn which upstream model served the request or the provider-side request
+// id, while administrators keep both for diagnosis.
+func TestFormatUserLogsStripsUpstreamIdentity(t *testing.T) {
+	other := common.MapToJsonStr(map[string]any{
+		"model_price":         0.008,
+		"is_model_mapped":     true,
+		"upstream_model_name": "yingce-image-2",
+		"response_model":      map[string]any{"upstream_model": "yingce-image-2"},
+	})
+
+	t.Run("user", func(t *testing.T) {
+		logs := []*Log{{UpstreamRequestId: "upstream-private", Other: other}}
+
+		formatUserLogs(logs, 0)
+
+		assert.Empty(t, logs[0].UpstreamRequestId)
+		parsed, err := common.StrToMap(logs[0].Other)
+		require.NoError(t, err)
+		assert.Equal(t, 0.008, parsed["model_price"])
+		for _, key := range []string{"is_model_mapped", "upstream_model_name", "response_model"} {
+			assert.NotContains(t, parsed, key)
+		}
+	})
+
+	t.Run("admin", func(t *testing.T) {
+		logs := []*Log{{UpstreamRequestId: "upstream-private", Other: other}}
+
+		FormatAdminLogs(logs)
+
+		assert.Equal(t, "upstream-private", logs[0].UpstreamRequestId)
+		parsed, err := common.StrToMap(logs[0].Other)
+		require.NoError(t, err)
+		assert.Equal(t, true, parsed["is_model_mapped"])
+		assert.Equal(t, "yingce-image-2", parsed["upstream_model_name"])
+		assert.Contains(t, parsed, "response_model")
+	})
+}

@@ -25,6 +25,15 @@ var legacySensitiveLogOtherKeys = []string{
 	"reject_reason",
 }
 
+// userHiddenLogOtherKeys name the upstream an owner's request reached: the
+// mapped model name and the upstream's own response observation. They stay in
+// the stored row for administrators and are removed from user-visible output.
+var userHiddenLogOtherKeys = []string{
+	"upstream_model_name",
+	"is_model_mapped",
+	"response_model",
+}
+
 type logOtherVisibility int
 
 const (
@@ -58,7 +67,8 @@ func isReservedLogOtherKey(key string) bool {
 
 // SetPublic records metadata that log owners may receive from self/token log APIs.
 // It rejects role-scoped and legacy-sensitive keys so new writers cannot recreate
-// the historical channel/reject-reason leak.
+// the historical channel/reject-reason leak. Upstream-identifying keys are kept
+// in the stored row and removed only by the user projection.
 func (o *LogOther) SetPublic(key string, value any) bool {
 	if o == nil || key == "" || isReservedLogOtherKey(key) {
 		return false
@@ -251,6 +261,12 @@ func formatLogOtherJSON(value string, visibility logOtherVisibility) string {
 			}
 		}
 		for _, key := range legacySensitiveLogOtherKeys {
+			if _, exists := values[key]; exists {
+				delete(values, key)
+				changed = true
+			}
+		}
+		for _, key := range userHiddenLogOtherKeys {
 			if _, exists := values[key]; exists {
 				delete(values, key)
 				changed = true
