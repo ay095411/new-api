@@ -6,3 +6,5 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        NEW_API_BUILD_VERSION: "${NEW_API_BUILD_VERSION:-}"
