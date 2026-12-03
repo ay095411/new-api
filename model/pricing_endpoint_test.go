@@ -6,6 +6,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/relaykit/dto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -171,6 +172,31 @@ func TestPricingAdvancedCustomMissingConfigFallsBackToChannelType(t *testing.T) 
 	byModel := pricingEndpointTypesByModel(t)
 
 	assert.Equal(t, []constant.EndpointType{constant.EndpointTypeOpenAI}, byModel["gpt-4o"])
+}
+
+func TestPricingTaskPluginVideoModelAdvertisesVideoEndpoint(t *testing.T) {
+	resetPricingEndpointTestTables(t)
+	const key = "pricing-video"
+	source := `
+export const meta = {apiVersion: 1, key: "pricing-video", name: "Video", version: "1.0.0", author: {name: "Test"}, models: ["h3_video"], fetchMode: "per_task", protocols: [{name: "openai_video", models: ["h3_video"]}]};
+export function buildSubmitRequest() { return {}; }
+export function parseSubmitResponse() { return {}; }
+export function buildQueryRequest() { return {}; }
+export function parseTaskResult() { return {}; }
+export function listArtifacts() { return []; }
+export function buildContentRequest() { return {}; }
+export const protocols = {openai_video: {decodeRequest: function () { return {kind: "submit", requestBody: {}}; }, render: function () { return {}; }}};
+`
+	_, err := jsplugin.DefaultRegistry.Register(source, jsplugin.Options{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = jsplugin.DefaultRegistry.Unregister(key) })
+
+	insertPricingEndpointChannel(t, 501, constant.ChannelTypeTaskPlugin, dto.ChannelOtherSettings{})
+	insertPricingEndpointAbility(t, 501, "h3_video")
+
+	byModel := pricingEndpointTypesByModel(t)
+
+	assert.Equal(t, []constant.EndpointType{constant.EndpointTypeOpenAIVideo}, byModel["h3_video"])
 }
 
 func TestPricingNativeChannelEndpointTypesUnchanged(t *testing.T) {

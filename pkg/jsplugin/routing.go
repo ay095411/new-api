@@ -172,6 +172,32 @@ func (g *RoutingGeneration) SharedModel(model string) bool {
 	return g != nil && len(g.modelPlugins[model]) >= 2
 }
 
+// ServesProtocol reports whether a plugin declaring model claims protocol for
+// it, so host concerns such as pricing can advertise the endpoint the model
+// actually answers on instead of the channel-type fallback.
+func (g *RoutingGeneration) ServesProtocol(model, protocol string) bool {
+	if g == nil || model == "" {
+		return false
+	}
+	folded := ASCIIFold(model)
+	for _, plugin := range g.modelPlugins[model] {
+		for _, claim := range plugin.Meta.Protocols {
+			if claim.Name != protocol {
+				continue
+			}
+			if len(claim.Models) == 0 {
+				return true
+			}
+			for _, declared := range claim.Models {
+				if ASCIIFold(declared) == folded {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // CanonicalModel returns the declared spelling for model. An exact byModel
 // hit wins and returns the input unchanged; otherwise the ASCII-folded
 // index is consulted. Miss and nil-receiver return ("", false).

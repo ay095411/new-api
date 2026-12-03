@@ -47,6 +47,7 @@ import {
   type SupportedParameter,
 } from '../lib/mock-stats'
 import { replaceModelInPath } from '../lib/model-helpers'
+import { getEndpointTypeLabels } from '../constants'
 import type { PricingModel } from '../types'
 
 // ---------------------------------------------------------------------------
@@ -423,6 +424,108 @@ function buildImageSample(lang: Lang, ctx: SampleContext): string {
   ].join('\n')
 }
 
+function buildVideoSample(lang: Lang, ctx: SampleContext): string {
+  const url = `${ctx.baseUrl}${ctx.endpointPath}`
+  // A video task is polled by the id the submit response returns, so every
+  // sample keeps the id as an expression in its own language.
+  const taskUrl = `${ctx.baseUrl}${ctx.endpointPath}/{id}`
+  const taskUrlPython = `${ctx.baseUrl}${ctx.endpointPath}/{task['id']}`
+  const taskUrlJs = `${ctx.baseUrl}${ctx.endpointPath}/\${task.id}`
+  const prompt = 'A serene koi pond at sunset, ukiyo-e style.'
+  const body = {
+    model: ctx.modelName,
+    prompt,
+    seconds: 5,
+    size: '1280x720',
+  }
+
+  if (lang === 'curl') {
+    return [
+      `curl ${url} \\`,
+      `  -H "Authorization: Bearer $${ctx.apiKeyEnv}" \\`,
+      `  -H "Content-Type: application/json" \\`,
+      `  -d '${JSON.stringify(body, null, 2).replace(/\n/g, '\n     ')}'`,
+      '',
+      `curl ${taskUrl} \\`,
+      `  -H "Authorization: Bearer $${ctx.apiKeyEnv}"`,
+      '',
+      `curl ${taskUrl}/content \\`,
+      `  -H "Authorization: Bearer $${ctx.apiKeyEnv}" \\`,
+      `  -o video.mp4`,
+    ].join('\n')
+  }
+
+  if (lang === 'python') {
+    return [
+      'import requests',
+      '',
+      'headers = {"Authorization": "Bearer <YOUR_API_KEY>"}',
+      '',
+      'task = requests.post(',
+      `    "${url}",`,
+      '    headers=headers,',
+      '    json={',
+      `        "model": "${ctx.modelName}",`,
+      `        "prompt": "${prompt}",`,
+      '        "seconds": 5,',
+      '        "size": "1280x720",',
+      '    },',
+      ').json()',
+      '',
+      `status = requests.get(f"${taskUrlPython}", headers=headers).json()`,
+      `video = requests.get(f"${taskUrlPython}/content", headers=headers)`,
+      'open("video.mp4", "wb").write(video.content)',
+    ].join('\n')
+  }
+
+  const bodyJson = JSON.stringify(body, null, 2)
+
+  if (lang === 'typescript') {
+    return [
+      `const response = await fetch('${url}', {`,
+      `  method: 'POST',`,
+      `  headers: {`,
+      `    Authorization: \`Bearer \${process.env.${ctx.apiKeyEnv}}\`,`,
+      `    'Content-Type': 'application/json',`,
+      `  },`,
+      `  body: JSON.stringify(${bodyJson}),`,
+      `})`,
+      '',
+      `const task = await response.json()`,
+      '',
+      `const status = await fetch(\`${taskUrlJs}\`, {`,
+      `  headers: { Authorization: \`Bearer \${process.env.${ctx.apiKeyEnv}}\` },`,
+      `}).then((res) => res.json())`,
+      '',
+      `const video = await fetch(\`${taskUrlJs}/content\`, {`,
+      `  headers: { Authorization: \`Bearer \${process.env.${ctx.apiKeyEnv}}\` },`,
+      `}).then((res) => res.arrayBuffer())`,
+    ].join('\n')
+  }
+
+  return [
+    `const response = await fetch('${url}', {`,
+    `  method: 'POST',`,
+    `  headers: {`,
+    `    Authorization: \`Bearer \${process.env.${ctx.apiKeyEnv}}\`,`,
+    `    'Content-Type': 'application/json',`,
+    `  },`,
+    `  body: JSON.stringify(${bodyJson}),`,
+    `})`,
+    '',
+    `const task = await response.json()`,
+    '',
+    `const status = await fetch(\`${taskUrlJs}\`, {`,
+    `  headers: { Authorization: \`Bearer \${process.env.${ctx.apiKeyEnv}}\` },`,
+    `}).then((res) => res.json())`,
+    `console.log(status)`,
+    '',
+    `const video = await fetch(\`${taskUrlJs}/content\`, {`,
+    `  headers: { Authorization: \`Bearer \${process.env.${ctx.apiKeyEnv}}\` },`,
+    `}).then((res) => res.arrayBuffer())`,
+  ].join('\n')
+}
+
 function buildSample(
   lang: Lang,
   endpointType: string,
@@ -433,6 +536,7 @@ function buildSample(
   if (endpointType === 'embeddings' || endpointType === 'jina-rerank')
     return buildEmbeddingSample(lang, ctx)
   if (endpointType === 'image-generation') return buildImageSample(lang, ctx)
+  if (endpointType === 'openai-video') return buildVideoSample(lang, ctx)
   return buildChatSample(lang, ctx)
 }
 
@@ -478,6 +582,7 @@ function CodeSamplesSection(props: {
     endpoints[0]?.type ?? ''
   )
   const [lang, setLang] = useState<Lang>('curl')
+  const endpointLabels = getEndpointTypeLabels(t)
 
   const activeEndpoint = useMemo(() => {
     return endpoints.find((e) => e.type === endpointType) ?? endpoints[0]
@@ -509,7 +614,8 @@ function CodeSamplesSection(props: {
                   value={ep.type}
                   className='h-7 px-2.5 text-xs'
                 >
-                  {ep.type}
+                  {endpointLabels[ep.type as keyof typeof endpointLabels] ??
+                    ep.type}
                 </TabsTrigger>
               ))}
             </TabsList>

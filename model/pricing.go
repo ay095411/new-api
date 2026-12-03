@@ -126,18 +126,35 @@ func GetModelSupportEndpointTypes(model string) []constant.EndpointType {
 }
 
 func getPricingEndpointTypesForAbility(ability AbilityWithChannel, advancedCustomConfigs map[int]*dto.AdvancedCustomConfig) []constant.EndpointType {
-	if !pricingUsesRelayRoutes(ability.ChannelType) {
-		return common.GetEndpointTypesByChannelType(ability.ChannelType, ability.Model)
-	}
-	if config := advancedCustomConfigs[ability.ChannelId]; config != nil {
-		endpoints := config.SupportedEndpointTypesForModel(ability.Model)
+	endpoints := common.GetEndpointTypesByChannelType(ability.ChannelType, ability.Model)
+	// relayEndpoints records endpoints a task plugin's relay routes actually
+	// serve; the channel-type fallback above assumes the chat endpoint every
+	// channel supports, which a task model need not accept.
+	relayEndpoints := false
+	if config := advancedCustomConfigs[ability.ChannelId]; config != nil && pricingUsesRelayRoutes(ability.ChannelType) {
 		// A task plugin channel also serves the task models of its plugin,
 		// which its relay routes may leave out.
-		if len(endpoints) > 0 || ability.ChannelType == constant.ChannelTypeAdvancedCustom {
-			return endpoints
+		if inferred := config.SupportedEndpointTypesForModel(ability.Model); len(inferred) > 0 || ability.ChannelType == constant.ChannelTypeAdvancedCustom {
+			endpoints = inferred
+			relayEndpoints = len(inferred) > 0
 		}
 	}
-	return common.GetEndpointTypesByChannelType(ability.ChannelType, ability.Model)
+	// A task plugin serves its video models through the openai_video protocol,
+	// which the channel-type fallback cannot see. Advertise the video endpoint
+	// first so pricing shows the request the model actually accepts.
+	if ability.ChannelType == constant.ChannelTypeTaskPlugin &&
+		jsplugin.DefaultRegistry.Generation().ServesProtocol(ability.Model, jsplugin.ProtocolOpenAIVideo) {
+		videoEndpoints := []constant.EndpointType{constant.EndpointTypeOpenAIVideo}
+		if relayEndpoints {
+			for _, endpoint := range endpoints {
+				if endpoint != constant.EndpointTypeOpenAIVideo {
+					videoEndpoints = append(videoEndpoints, endpoint)
+				}
+			}
+		}
+		endpoints = videoEndpoints
+	}
+	return endpoints
 }
 
 // pricingUsesRelayRoutes reports a channel type whose endpoints come from its
