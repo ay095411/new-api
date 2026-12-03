@@ -435,8 +435,6 @@ function buildVideoSample(lang: Lang, ctx: SampleContext): string {
   const body = {
     model: ctx.modelName,
     prompt,
-    seconds: 5,
-    size: '1280x720',
   }
 
   if (lang === 'curl') {
@@ -467,8 +465,6 @@ function buildVideoSample(lang: Lang, ctx: SampleContext): string {
       '    json={',
       `        "model": "${ctx.modelName}",`,
       `        "prompt": "${prompt}",`,
-      '        "seconds": 5,',
-      '        "size": "1280x720",',
       '    },',
       ').json()',
       '',

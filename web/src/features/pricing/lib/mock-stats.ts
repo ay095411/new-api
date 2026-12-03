@@ -742,22 +742,24 @@ const VIDEO_PARAMS: SupportedParameter[] = [
     descriptionKey: 'Text description of the desired video',
   },
   {
-    name: 'seconds',
+    name: 'duration',
     type: 'integer',
     range: '1 ~ 60',
     descriptionKey: 'Video length in seconds',
   },
   {
-    name: 'size',
+    name: 'aspect_ratio',
     type: 'enum',
-    enumValues: ['1280x720', '720x1280', '1024x1024'],
-    defaultValue: '1280x720',
-    descriptionKey: 'Output video resolution',
+    enumValues: ['16:9', '9:16', '1:1'],
+    defaultValue: '16:9',
+    descriptionKey: 'Output aspect ratio',
   },
   {
-    name: 'input_reference',
-    type: 'string',
-    descriptionKey: 'Image URL used as the first frame for image-to-video',
+    name: 'fps',
+    type: 'integer',
+    range: '8 ~ 60',
+    defaultValue: 24,
+    descriptionKey: 'Frames per second',
   },
 ]
 
@@ -770,11 +772,6 @@ type ApiCategory = 'reasoning' | 'embedding' | 'image' | 'video' | 'chat'
  * need to distinguish them so the request-parameter table is accurate.
  */
 function apiCategoryOf(model: PricingModel): ApiCategory {
-  // A model served by the video endpoint accepts a video request whatever its
-  // name says; the name profiles below only cover well-known families.
-  if ((model.supported_endpoint_types ?? []).includes('openai-video')) {
-    return 'video'
-  }
   const profile = PROFILE_BY_NAME(model.model_name)
   if (profile === 'embedding' || profile === 'reasoning') return profile
   if (profile === 'image') {
