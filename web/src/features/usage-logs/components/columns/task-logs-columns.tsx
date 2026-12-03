@@ -217,9 +217,11 @@ export function useTaskLogsColumns(
                 size='sm'
                 className='border-border/60 bg-muted/30 !text-foreground max-w-full truncate rounded-md border px-1.5 py-0.5 font-mono'
               />
-              <span className='text-muted-foreground/60 truncate text-[11px]'>
-                {t(log.platform)} · {t(taskActionMapper.getLabel(log.action))}
-              </span>
+              {log.action ? (
+                <span className='text-muted-foreground/60 truncate text-[11px]'>
+                  {t(taskActionMapper.getLabel(log.action))}
+                </span>
+              ) : null}
             </div>
           )
         },

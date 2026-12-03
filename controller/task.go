@@ -459,6 +459,12 @@ func tasksToDto(tasks []*model.Task, fillUser bool, viewerRole int) []*dto.TaskD
 			}
 		}
 		item := relay.TaskModel2Dto(task)
+		// Platform names the upstream channel or task plugin that served the
+		// request. Owners do not need it, and self-log responses must not
+		// expose that upstream identity.
+		if viewerRole < common.RoleAdminUser {
+			item.Platform = ""
+		}
 		item.LegacyVideoAvailable = legacyVideoAvailable(task)
 		item.ResultDiscarded = task.PrivateData.ResultDiscarded
 		if task.Status == model.TaskStatusSuccess {

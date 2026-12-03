@@ -39,8 +39,13 @@ func TestTaskLogDTOSeparatesUserAdminAndRootDetails(t *testing.T) {
 	userView := tasksToDto([]*model.Task{task}, false, common.RoleCommonUser)[0]
 	assert.Nil(t, userView.AdminInfo)
 	assert.Nil(t, userView.RootInfo)
+	assert.Empty(t, userView.Platform)
+	userJSON, err := common.Marshal(userView)
+	require.NoError(t, err)
+	assert.NotContains(t, string(userJSON), "document-parser")
 
 	adminView := tasksToDto([]*model.Task{task}, false, common.RoleAdminUser)[0]
+	assert.Equal(t, "document-parser", adminView.Platform)
 	require.NotNil(t, adminView.AdminInfo)
 	require.NotNil(t, adminView.AdminInfo.TaskPlugin)
 	assert.Equal(t, "document-parser", adminView.AdminInfo.TaskPlugin.Key)
@@ -54,6 +59,7 @@ func TestTaskLogDTOSeparatesUserAdminAndRootDetails(t *testing.T) {
 	assert.Nil(t, adminView.RootInfo)
 
 	rootView := tasksToDto([]*model.Task{task}, false, common.RoleRootUser)[0]
+	assert.Equal(t, "document-parser", rootView.Platform)
 	require.NotNil(t, rootView.AdminInfo)
 	require.NotNil(t, rootView.RootInfo)
 	require.NotNil(t, rootView.RootInfo.TaskPlugin)

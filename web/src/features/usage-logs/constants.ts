@@ -304,6 +304,10 @@ export const TASK_ACTION_MAPPINGS: Record<string, StatusMapping> = {
     label: 'Video Remix',
     variant: 'blue',
   },
+  // Task plugins report snake_case actions through the host protocol.
+  text_to_video: { label: 'Text to Video', variant: 'blue' },
+  image_to_video: { label: 'Image to Video', variant: 'blue' },
+  reference_to_video: { label: 'Reference Video', variant: 'blue' },
 }
 
 /**
