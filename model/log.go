@@ -114,6 +114,7 @@ func assignDisplayLogIds(logs []*Log, startIdx int) {
 
 func formatUserLogs(logs []*Log, startIdx int) {
 	for i := range logs {
+		logs[i].ChannelId = 0
 		logs[i].ChannelName = ""
 		// The upstream request id names the provider-side request; owners see
 		// only the gateway's own request id.
@@ -660,6 +661,7 @@ func StreamUserLogs(ctx context.Context, userId int, filter LogFilter, fn func(*
 	return streamLogs(tx, "logs.id desc", func(log *Log) error {
 		count++
 		log.Id = count
+		log.ChannelId = 0
 		log.ChannelName = ""
 		log.UpstreamRequestId = ""
 		log.Other = formatLogOtherJSON(log.Other, logOtherVisibilityUser)

@@ -28,13 +28,15 @@ export interface LoadingSkeletonProps {
 export function LoadingSkeleton(props: LoadingSkeletonProps) {
   return (
     <div aria-busy='true'>
-      <div className='mx-auto mb-5 flex max-w-3xl flex-col items-center pt-5 sm:mb-10 sm:pt-10'>
-        <Skeleton className='h-[clamp(2.3rem,6.325vw,4.025rem)] w-48 max-w-full sm:w-64' />
-        <Skeleton className='mt-3 h-5 w-56 max-w-full sm:mt-4 sm:h-6' />
-        <Skeleton className='mt-2 h-5 w-full max-w-xl' />
-        <Skeleton className='mt-4 h-10 w-full max-w-2xl sm:mt-6' />
+      <div className='mb-5 flex flex-col gap-3 pt-2 lg:flex-row lg:items-end lg:justify-between lg:gap-6'>
+        <div className='space-y-2'>
+          <Skeleton className='h-3.5 w-36' />
+          <Skeleton className='h-8 w-44' />
+          <Skeleton className='h-4 w-80 max-w-full' />
+        </div>
+        <Skeleton className='h-10 w-full lg:w-96 xl:w-[440px]' />
       </div>
-      <div className='grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]'>
+      <div className='grid gap-4 xl:grid-cols-[272px_minmax(0,1fr)]'>
         <div className='hidden self-start rounded-xl border p-3 xl:block'>
           <Skeleton className='mb-4 h-5 w-24' />
           {Array.from({ length: 5 }, (_, index) => (
@@ -74,8 +76,8 @@ export function LoadingSkeleton(props: LoadingSkeletonProps) {
               ))}
             </div>
           ) : (
-            <div className='grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3'>
-              {Array.from({ length: 6 }, (_, index) => (
+            <div className='grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'>
+              {Array.from({ length: 8 }, (_, index) => (
                 <Card key={index} className='gap-3'>
                   <CardHeader className='flex flex-row gap-3'>
                     <Skeleton className='size-10 shrink-0' />

@@ -292,6 +292,8 @@ export function SignUpForm({
               <PasswordStrength
                 id='sign-up-password-strength'
                 value={passwordValue}
+                quietWhenEmpty
+                className='account-password-meter'
               />
               <FormMessage />
             </FormItem>

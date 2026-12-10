@@ -40,6 +40,20 @@ export function SearchBar(props: SearchBarProps) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault()
         inputRef.current?.focus()
+        return
+      }
+      if (
+        e.key === '/' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !(e.target instanceof HTMLInputElement) &&
+        !(e.target instanceof HTMLTextAreaElement) &&
+        !(e.target instanceof HTMLElement && e.target.isContentEditable)
+      ) {
+        e.preventDefault()
+        inputRef.current?.focus()
+        return
       }
       if (e.key === 'Escape' && document.activeElement === inputRef.current) {
         inputRef.current?.blur()

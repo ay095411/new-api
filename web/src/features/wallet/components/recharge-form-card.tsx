@@ -16,12 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Gift, ExternalLink, Loader2, Receipt, WalletCards } from 'lucide-react'
+import {
+  Gift,
+  ExternalLink,
+  Loader2,
+  Receipt,
+  ShoppingBag,
+  Sparkles,
+  WalletCards,
+} from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Input } from '@/components/ui/input'
@@ -37,6 +45,7 @@ import {
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+import { DEFAULT_REDEMPTION_SHOP_URL } from '../constants'
 import {
   formatCurrency,
   getDiscountLabel,
@@ -113,6 +122,7 @@ export function RechargeFormCard({
   enableWaffoPancakeTopup,
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
+  const redemptionShopUrl = topupLink?.trim() || DEFAULT_REDEMPTION_SHOP_URL
   const [localAmount, setLocalAmount] = useState(topupAmount.toString())
 
   useEffect(() => {
@@ -527,38 +537,71 @@ export function RechargeFormCard({
               {t('Have a Code?')}
             </Label>
           </div>
-          <div className='grid grid-cols-[minmax(0,1fr)_auto] gap-2'>
+          <div className='grid grid-cols-[minmax(0,1fr)_auto] gap-2.5'>
             <Input
               id='redemption-code'
               value={redemptionCode}
               onChange={(e) => onRedemptionCodeChange(e.target.value)}
               placeholder={t('Enter your redemption code')}
-              className='h-9 min-w-0'
+              className='h-10 min-w-0 rounded-full px-4'
             />
             <Button
               onClick={onRedeem}
               disabled={redeeming}
               variant='outline'
-              className='h-9 px-4'
+              className='h-10 rounded-full px-5 font-medium'
             >
               {redeeming && <Loader2 className='mr-2 h-4 w-4 animate-spin' />}
               {t('Redeem')}
             </Button>
           </div>
-          {topupLink && (
-            <p className='text-muted-foreground text-xs'>
-              {t('Need a redemption code?')}{' '}
+          <div className='group/shop relative overflow-hidden rounded-2xl border border-blue-200/80 bg-linear-to-r from-sky-50/90 via-blue-50/80 to-indigo-50/75 px-4 py-3.5 shadow-xs transition-all duration-200 hover:border-blue-300/90 hover:shadow-md hover:shadow-blue-500/10 dark:border-blue-500/25 dark:from-sky-950/35 dark:via-blue-950/25 dark:to-indigo-950/30 dark:hover:border-blue-400/40'>
+            <div
+              aria-hidden='true'
+              className='pointer-events-none absolute -top-6 -right-6 size-28 rounded-full bg-blue-400/12 blur-2xl transition-opacity duration-200 group-hover/shop:opacity-100 dark:bg-blue-400/10'
+            />
+            <div className='relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+              <div className='flex min-w-0 items-start gap-3 sm:items-center'>
+                <span
+                  aria-hidden='true'
+                  className='flex size-10 shrink-0 items-center justify-center rounded-full bg-blue-600/12 text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-400/15 dark:text-blue-300 dark:ring-blue-400/25'
+                >
+                  <ShoppingBag className='size-4.5' />
+                </span>
+                <div className='min-w-0 space-y-0.5'>
+                  <div className='flex flex-wrap items-center gap-2'>
+                    <p className='text-foreground text-sm font-semibold tracking-tight'>
+                      {t('Buy Redemption Code')}
+                    </p>
+                    <span className='inline-flex items-center gap-1 rounded-full bg-blue-600/10 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-400/15 dark:text-blue-300'>
+                      <Sparkles className='size-2.5' aria-hidden='true' />
+                      {t('Instant delivery')}
+                    </span>
+                  </div>
+                  <p className='text-muted-foreground text-xs leading-relaxed'>
+                    {t(
+                      'Paste the code above after purchase to top up your balance.'
+                    )}
+                  </p>
+                </div>
+              </div>
               <a
-                href={topupLink}
+                href={redemptionShopUrl}
                 target='_blank'
                 rel='noopener noreferrer'
-                className='inline-flex items-center gap-1 underline-offset-4 hover:underline'
+                className={cn(
+                  buttonVariants({ variant: 'default', size: 'default' }),
+                  'h-9 shrink-0 gap-1.5 self-start rounded-full bg-blue-600 px-5 font-medium text-white shadow-sm shadow-blue-600/25 transition-all hover:bg-blue-700 hover:shadow-md hover:shadow-blue-600/30 sm:self-center dark:bg-blue-500 dark:hover:bg-blue-400'
+                )}
               >
-                {t('Get one here')}
-                <ExternalLink className='h-3 w-3' />
+                {t('Buy Code')}
+                <ExternalLink
+                  className='size-3.5 transition-transform duration-200 group-hover/shop:translate-x-0.5 group-hover/shop:-translate-y-0.5'
+                  aria-hidden='true'
+                />
               </a>
-            </p>
-          )}
+            </div>
+          </div>
         </div>
       ) : (
         <Alert className='border-t'>

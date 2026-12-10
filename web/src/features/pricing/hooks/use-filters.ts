@@ -23,11 +23,13 @@ import { useDebounce } from '@/hooks/use-debounce'
 
 import {
   FILTER_ALL,
+  MODALITIES,
   SORT_OPTIONS,
   QUOTA_TYPES,
   ENDPOINT_TYPES,
   DEFAULT_TOKEN_UNIT,
   VIEW_MODES,
+  type ModalityFilterOption,
   type ViewMode,
 } from '../constants'
 import { filterAndSortModels, extractAllTags } from '../lib/filters'
@@ -35,6 +37,7 @@ import type { ModelOrder, PricingModel, TokenUnit } from '../types'
 
 type FilterState = {
   search?: string
+  modality?: string
   sort?: string
   vendor?: string
   group?: string
@@ -44,6 +47,15 @@ type FilterState = {
   tokenUnit?: TokenUnit
   view?: ViewMode
   rechargePrice?: boolean
+}
+
+const VALID_MODALITIES: ReadonlySet<string> = new Set(Object.values(MODALITIES))
+
+function normalizeModality(value: unknown): ModalityFilterOption {
+  if (typeof value === 'string' && VALID_MODALITIES.has(value)) {
+    return value as ModalityFilterOption
+  }
+  return MODALITIES.ALL
 }
 
 function normalizeViewMode(value: unknown): ViewMode {
@@ -57,6 +69,7 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
   const search = useSearch({ from: '/pricing/' })
   const [filterState, setFilterState] = useState<FilterState>(() => ({
     search: search.search,
+    modality: search.modality,
     sort: search.sort,
     vendor: search.vendor,
     group: search.group,
@@ -70,6 +83,7 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
 
   const searchInput = filterState.search || ''
   const debouncedSearchInput = useDebounce(searchInput, 200)
+  const modalityFilter = normalizeModality(filterState.modality)
   const sortBy = filterState.sort || SORT_OPTIONS.RECOMMENDED
   const vendorFilter = filterState.vendor || FILTER_ALL
   const groupFilter = filterState.group || FILTER_ALL
@@ -95,6 +109,11 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
 
   const setSearchInput = useCallback(
     (v: string) => updateFilters({ search: v || undefined }),
+    [updateFilters]
+  )
+  const setModalityFilter = useCallback(
+    (v: ModalityFilterOption) =>
+      updateFilters({ modality: v === MODALITIES.ALL ? undefined : v }),
     [updateFilters]
   )
   const setSortBy = useCallback(
@@ -151,6 +170,7 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
 
     return filterAndSortModels(models, {
       search: debouncedSearchInput,
+      modality: modalityFilter,
       vendor: vendorFilter,
       group: groupFilter,
       quotaType: quotaTypeFilter,
@@ -163,6 +183,7 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
     models,
     modelOrder,
     debouncedSearchInput,
+    modalityFilter,
     vendorFilter,
     groupFilter,
     quotaTypeFilter,
@@ -173,26 +194,43 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
 
   const hasActiveFilters = useMemo(
     () =>
+      modalityFilter !== MODALITIES.ALL ||
       vendorFilter !== FILTER_ALL ||
       groupFilter !== FILTER_ALL ||
       quotaTypeFilter !== QUOTA_TYPES.ALL ||
       endpointTypeFilter !== ENDPOINT_TYPES.ALL ||
       tagFilter !== FILTER_ALL,
-    [vendorFilter, groupFilter, quotaTypeFilter, endpointTypeFilter, tagFilter]
+    [
+      modalityFilter,
+      vendorFilter,
+      groupFilter,
+      quotaTypeFilter,
+      endpointTypeFilter,
+      tagFilter,
+    ]
   )
 
   const activeFilterCount = useMemo(
     () =>
+      (modalityFilter !== MODALITIES.ALL ? 1 : 0) +
       (vendorFilter !== FILTER_ALL ? 1 : 0) +
       (groupFilter !== FILTER_ALL ? 1 : 0) +
       (quotaTypeFilter !== QUOTA_TYPES.ALL ? 1 : 0) +
       (endpointTypeFilter !== ENDPOINT_TYPES.ALL ? 1 : 0) +
       (tagFilter !== FILTER_ALL ? 1 : 0),
-    [vendorFilter, groupFilter, quotaTypeFilter, endpointTypeFilter, tagFilter]
+    [
+      modalityFilter,
+      vendorFilter,
+      groupFilter,
+      quotaTypeFilter,
+      endpointTypeFilter,
+      tagFilter,
+    ]
   )
 
   const clearFilters = useCallback(() => {
     updateFilters({
+      modality: undefined,
       vendor: undefined,
       group: undefined,
       quotaType: undefined,
@@ -207,6 +245,7 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
 
   return {
     searchInput,
+    modalityFilter,
     sortBy,
     vendorFilter,
     groupFilter,
@@ -217,6 +256,7 @@ export function useFilters(models: PricingModel[], modelOrder?: ModelOrder) {
     viewMode,
     showRechargePrice,
     setSearchInput,
+    setModalityFilter,
     setSortBy,
     setVendorFilter,
     setGroupFilter,

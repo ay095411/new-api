@@ -161,20 +161,21 @@ describe('model cards', () => {
     const metrics = screen.getByLabelText(
       'Performance metrics for the last 24 hours'
     )
-    expect(within(metrics).getAllByText('—')).toHaveLength(2)
+    expect(within(metrics).getByText('—')).toBeVisible()
     expect(within(metrics).getByText('—s')).toBeVisible()
     expect(within(metrics).getByText('—t/s')).toBeVisible()
     expect(within(metrics).queryByText(/100/)).not.toBeInTheDocument()
     const statusStrip = within(metrics).getByRole('img', {
       name: 'No performance data available',
     })
-    expect(statusStrip).toHaveTextContent('—')
-    expect(statusStrip.querySelectorAll('[aria-hidden]')).toHaveLength(0)
+    expect(statusStrip).toHaveAttribute('data-samples', '0')
+    expect(statusStrip.children).toHaveLength(1)
+    expect(within(statusStrip).getByTestId('perf-empty-strip')).toBeVisible()
     expect(screen.getByText('No description available.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Details' })).toBeEnabled()
   })
 
-  it('uses fixed spacing between available status samples', () => {
+  it('draws one bar per status sample, coloured by its success rate', () => {
     render(
       <ModelCard
         model={pricingModel()}
@@ -193,8 +194,54 @@ describe('model cards', () => {
     const statusStrip = screen.getByRole('img', {
       name: 'Success rate',
     })
-    expect(statusStrip).toHaveClass('gap-px')
-    expect(statusStrip).not.toHaveClass('justify-between')
+    expect(statusStrip).toHaveAttribute('data-series', '100,0')
+    const bars = [...statusStrip.children]
+    expect(bars).toHaveLength(2)
+    expect(bars[0]).toHaveClass('bg-emerald-500', 'h-full')
+    expect(bars[1]).toHaveClass('bg-red-500', 'h-full')
+  })
+
+  it('shows matching status dot and text severity colour when availability is critical or degraded', () => {
+    const { rerender } = render(
+      <ModelCard
+        model={pricingModel()}
+        onClick={vi.fn()}
+        perf={{
+          avg_latency_ms: 2,
+          avg_tps: 0,
+          success_rate: 0,
+          recent_success_series: [{ ts: 3600, success_rate: 0 }],
+        }}
+      />
+    )
+    const metrics = screen.getByLabelText(
+      'Performance metrics for the last 24 hours'
+    )
+    expect(within(metrics).getByText('0.00%')).toHaveClass('text-red-600')
+    expect(
+      within(metrics)
+        .getByText('Availability')
+        .parentElement?.querySelector('.bg-red-500')
+    ).toBeInTheDocument()
+
+    rerender(
+      <ModelCard
+        model={pricingModel()}
+        onClick={vi.fn()}
+        perf={{
+          avg_latency_ms: 400,
+          avg_tps: 20,
+          success_rate: 80,
+          recent_success_series: [{ ts: 3600, success_rate: 80 }],
+        }}
+      />
+    )
+    expect(within(metrics).getByText('80.00%')).toHaveClass('text-amber-600')
+    expect(
+      within(metrics)
+        .getByText('Availability')
+        .parentElement?.querySelector('.bg-amber-500')
+    ).toBeInTheDocument()
   })
 
   it('shows server history for idle models while preserving the current window metrics', async () => {
@@ -241,15 +288,19 @@ describe('model cards', () => {
       'Performance metrics for the last 24 hours'
     )
     expect(within(active).getByText('1.20s')).toBeVisible()
-    expect(
-      within(active).getByRole('img', { name: 'Success rate' }).children[0]
-    ).toHaveClass('bg-emerald-500')
+    const activeBars = [
+      ...within(active).getByRole('img', { name: 'Success rate' }).children,
+    ]
+    expect(activeBars).toHaveLength(1)
+    expect(activeBars[0]).toHaveClass('bg-emerald-500')
     const samples = within(idle).getByRole('img', {
       name: 'Success rate',
-    }).children
-    expect(samples).toHaveLength(2)
-    expect(samples[0]).toHaveClass('bg-red-500')
-    expect(samples[1]).toHaveClass('bg-emerald-500')
+    })
+    expect(samples).toHaveAttribute('data-series', '0,100')
+    const idleBars = [...samples.children]
+    expect(idleBars).toHaveLength(2)
+    expect(idleBars[0]).toHaveClass('bg-red-500')
+    expect(idleBars[1]).toHaveClass('bg-emerald-500')
     expect(within(idle).getByText('—')).toBeVisible()
     expect(within(idle).getByText('—s')).toBeVisible()
     expect(within(idle).getByText('—t/s')).toBeVisible()
@@ -277,25 +328,24 @@ describe('model cards', () => {
       />
     )
 
-    const groupField = screen.getByText('Groups').parentElement
-    const endpointField = screen.getByText('Endpoints').parentElement
-    if (!groupField || !endpointField) {
-      throw new Error('Expected labeled group and endpoint fields')
+    const groupChip = screen.getByText('Groups').parentElement
+    const endpointChip = screen.getByText('Endpoints').parentElement
+    if (!groupChip || !endpointChip) {
+      throw new Error('Expected labeled group and endpoint chips')
     }
-    const tagField = screen.getByRole('group', { name: 'Tags' })
-    expect(within(groupField).getByText(groups[0])).toBeVisible()
-    expect(within(groupField).getByText('+2')).toHaveAttribute(
-      'title',
-      groups.slice(1).join(', ')
-    )
+    expect(groupChip).toHaveAttribute('title', groups.join(', '))
+    expect(within(groupChip).getByText(groups[0])).toBeVisible()
+    expect(within(groupChip).getByText('+2')).toBeVisible()
+    expect(endpointChip).toHaveAttribute('title', endpoints.join(', '))
     expect(
-      within(endpointField).getByText('openai-response, openai')
-    ).toHaveAttribute('title', endpoints.join(', '))
-    expect(within(endpointField).getByText('+3')).toBeVisible()
-    expect(
-      within(tagField).getByText('video-generation, high-resolution')
-    ).toHaveAttribute('title', tags.join(', '))
-    expect(within(tagField).getByText('+4')).toBeVisible()
+      within(endpointChip).getByText('openai-response, openai')
+    ).toBeVisible()
+    expect(within(endpointChip).getByText('+3')).toBeVisible()
+
+    // Vendor and tags share one muted line under the model name.
+    const tagLine = screen.getByTitle(tags.join(', '))
+    expect(tagLine).toHaveTextContent('video-generation, high-resolution')
+    expect(tagLine).toHaveTextContent('+4')
     expect(
       within(screen.getByRole('group', { name: 'Pricing' })).getByText(
         'Token-based'
@@ -335,7 +385,7 @@ describe('model cards', () => {
         'Performance metrics for the last 24 hours'
       )
       expect(within(metrics).getAllByText(expected)[0]).toBeVisible()
-      expect(within(metrics).getByText('Status')).toBeVisible()
+      expect(within(metrics).getByText('Availability')).toBeVisible()
       expect(within(metrics).getByText('1.20s')).toBeVisible()
       expect(within(metrics).getByText('42.0t/s')).toBeVisible()
     }
@@ -384,7 +434,9 @@ describe('model cards', () => {
         tokenUnit='K'
       />
     )
-    expect(screen.getByText(/\$0.6/)).toHaveTextContent(/\$0.6\s*\/\s*request/)
+    expect(screen.getByText(/\$0.6/).parentElement).toHaveTextContent(
+      /\$0.6\s*\/\s*request/
+    )
     expect(screen.queryByText(/1K|1M/)).not.toBeInTheDocument()
     expect(screen.getAllByText('Per Request')).toHaveLength(1)
     expect(screen.queryByText('Per-request')).not.toBeInTheDocument()
@@ -621,7 +673,7 @@ describe('model cards', () => {
       within(
         screen.getByLabelText('Performance metrics for the last 24 hours')
       ).getAllByText(/^—/)
-    ).toHaveLength(4)
+    ).toHaveLength(3)
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Details' }))
     expect(onModelClick).toHaveBeenCalledWith('example-model')
@@ -702,15 +754,11 @@ describe('model cards', () => {
       />
     )
 
-    const spans = [
-      ...screen.getByRole('img', {
-        name: 'Success rate',
-      }).children,
-    ]
-    expect(spans).toHaveLength(3)
-    expect(spans[0]).toHaveClass('bg-amber-500')
-    expect(spans[1]).toHaveClass('bg-red-500')
-    expect(spans[2]).toHaveClass('bg-emerald-500')
+    const chart = screen.getByRole('img', {
+      name: 'Success rate',
+    })
+    expect(chart).toHaveAttribute('data-samples', '3')
+    expect(chart).toHaveAttribute('data-series', '80,0,100')
     vi.useRealTimers()
   })
 
@@ -741,14 +789,11 @@ describe('model cards', () => {
       />
     )
 
-    const spans = [
-      ...screen.getByRole('img', {
-        name: 'Success rate',
-      }).children,
-    ]
-    expect(spans).toHaveLength(2)
-    expect(spans[0]).toHaveClass('bg-emerald-500')
-    expect(spans[1]).toHaveClass('bg-red-500')
+    const chart = screen.getByRole('img', {
+      name: 'Success rate',
+    })
+    expect(chart).toHaveAttribute('data-samples', '2')
+    expect(chart).toHaveAttribute('data-series', '100,0')
   })
 
   it('shows the latest 24 valid samples without requiring hourly window metadata or mutating the series', () => {
@@ -774,15 +819,13 @@ describe('model cards', () => {
       />
     )
 
-    const spans = [
-      ...screen.getByRole('img', {
-        name: 'Success rate',
-      }).children,
-    ]
-    expect(spans).toHaveLength(24)
-    spans.forEach((sample) => {
-      expect(sample).toHaveClass('bg-emerald-500')
+    const chart = screen.getByRole('img', {
+      name: 'Success rate',
     })
+    expect(chart).toHaveAttribute('data-samples', '24')
+    expect(chart.getAttribute('data-series')).toBe(
+      Array.from({ length: 24 }, () => '100').join(',')
+    )
     expect(recentSeries).toEqual(originalSeries)
   })
 
@@ -805,8 +848,8 @@ describe('model cards', () => {
       const statusStrip = screen.getByRole('img', {
         name: 'No performance data available',
       })
-      expect(statusStrip).toHaveTextContent('—')
-      expect(statusStrip.querySelectorAll('[aria-hidden]')).toHaveLength(0)
+      expect(statusStrip).not.toHaveAttribute('data-series')
+      expect(statusStrip.querySelector('path')).toBeNull()
     }
   )
 
@@ -831,13 +874,11 @@ describe('model cards', () => {
       />
     )
 
-    const spans = [
-      ...screen.getByRole('img', {
-        name: 'Success rate',
-      }).children,
-    ]
-    expect(spans).toHaveLength(1)
-    expect(spans[0]).toHaveClass('bg-amber-500')
+    const chart = screen.getByRole('img', {
+      name: 'Success rate',
+    })
+    expect(chart).toHaveAttribute('data-samples', '1')
+    expect(chart).toHaveAttribute('data-series', '80')
     vi.useRealTimers()
   })
 })

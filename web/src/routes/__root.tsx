@@ -26,7 +26,9 @@ import {
 } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 
+import { TopNoticeBar } from '@/components/layout/components/top-notice-bar'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeCustomizationProvider } from '@/context/theme-customization-provider'
@@ -35,6 +37,7 @@ import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { getSetupStatus } from '@/features/setup/api'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { toIntlLocale } from '@/i18n/languages'
 import {
   bootstrapAuthentication,
   clearAuthenticatedClientState,
@@ -47,9 +50,20 @@ import { useAuthStore } from '@/stores/auth-store'
 function RootComponent() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const { i18n } = useTranslation()
 
   // Load system configuration (logo, system name, etc.) from backend
   useSystemConfig({ autoLoad: true })
+
+  // The document ships with `lang="en"`; keep it on the language actually
+  // rendered so screen readers, translation prompts and crawlers agree with
+  // the page instead of the stale static default.
+  useEffect(() => {
+    const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+    if (locale) {
+      document.documentElement.lang = locale
+    }
+  }, [i18n.language, i18n.resolvedLanguage])
 
   useEffect(() => {
     const aff = new URLSearchParams(window.location.search).get('aff')?.trim()
@@ -95,6 +109,7 @@ function RootComponent() {
   return (
     <ThemeCustomizationProvider>
       <NavigationProgress />
+      <TopNoticeBar />
       <Outlet />
       <Toaster closeButton duration={5000} position='top-center' richColors />
       {import.meta.env.MODE === 'development' && (

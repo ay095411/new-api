@@ -16,11 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ChevronDown, RotateCcw } from 'lucide-react'
+import {
+  AudioLines,
+  ChevronDown,
+  Clapperboard,
+  Image as ImageIcon,
+  Layers,
+  MessageSquareText,
+  Network,
+  RotateCcw,
+} from 'lucide-react'
 import { memo, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Collapsible,
@@ -31,13 +39,13 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 import { cn } from '@/lib/utils'
 
 import {
-  ENDPOINT_TYPES,
   FILTER_ALL,
-  QUOTA_TYPES,
-  getEndpointTypeLabels,
-  getQuotaTypeLabels,
+  MODALITIES,
+  getModalityLabels,
+  type ModalityFilterOption,
 } from '../constants'
-import { getModelQuotaType, parseTags } from '../lib/filters'
+import { getModelSquareModality } from '../lib/catalog-insights'
+import { filterByModality } from '../lib/filters'
 import type { PricingModel, PricingVendor } from '../types'
 
 type FilterOption = {
@@ -53,9 +61,17 @@ type FilterSectionProps = {
   value: string
   options: FilterOption[]
   onChange: (value: string) => void
+  /** Current selection, echoed next to the title so it stays visible when collapsed. */
+  activeLabel?: string
+  /** Cap the option area and scroll it, for sections with many vendors. */
+  scrollable?: boolean
+  defaultOpen?: boolean
+  hint?: string
 }
 
 export interface PricingSidebarProps {
+  modalityFilter?: ModalityFilterOption
+  onModalityChange?: (value: ModalityFilterOption) => void
   quotaTypeFilter: string
   endpointTypeFilter: string
   vendorFilter: string
@@ -75,6 +91,27 @@ export interface PricingSidebarProps {
   onClearFilters: () => void
   className?: string
 }
+
+const MODALITY_ICONS: Record<
+  ModalityFilterOption,
+  React.ComponentType<{ className?: string }>
+> = {
+  [MODALITIES.ALL]: Layers,
+  [MODALITIES.TEXT]: MessageSquareText,
+  [MODALITIES.IMAGE]: ImageIcon,
+  [MODALITIES.VIDEO]: Clapperboard,
+  [MODALITIES.AUDIO]: AudioLines,
+  [MODALITIES.EMBEDDING]: Network,
+}
+
+const MODALITY_ORDER: ModalityFilterOption[] = [
+  MODALITIES.ALL,
+  MODALITIES.TEXT,
+  MODALITIES.IMAGE,
+  MODALITIES.VIDEO,
+  MODALITIES.AUDIO,
+  MODALITIES.EMBEDDING,
+]
 
 function formatGroupRatio(ratio: number | undefined): string | undefined {
   if (ratio == null) return undefined
@@ -96,7 +133,11 @@ function FilterChip(props: {
       size='sm'
       onClick={props.onClick}
       aria-pressed={props.active}
-      className='h-auto max-w-full gap-1.5 px-2 py-1 text-xs'
+      className={cn(
+        'h-auto max-w-full gap-1.5 px-2 py-1 text-xs transition-colors',
+        props.active && 'border-primary/40 bg-primary/10 text-primary',
+        !props.active && props.option.count === 0 && 'opacity-50'
+      )}
       title={props.option.label}
     >
       {props.option.icon && (
@@ -106,9 +147,9 @@ function FilterChip(props: {
       {(props.option.suffix || props.option.count != null) && (
         <span
           className={cn(
-            'rounded-md px-1.5 py-0.5 text-[12px]',
+            'rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
             props.active
-              ? 'bg-background text-foreground'
+              ? 'bg-background/90 text-foreground'
               : 'bg-muted text-muted-foreground'
           )}
         >
@@ -119,20 +160,95 @@ function FilterChip(props: {
   )
 }
 
+function ModalityRail(props: {
+  value: ModalityFilterOption
+  counts: Record<ModalityFilterOption, number>
+  onChange: (value: ModalityFilterOption) => void
+}) {
+  const { t } = useTranslation()
+  const labels = getModalityLabels(t)
+  const visibleModalities = MODALITY_ORDER.filter(
+    (item) =>
+      item === MODALITIES.ALL ||
+      item === props.value ||
+      props.counts[item] > 0
+  )
+
+  return (
+    <div className='border-border/70 border-b pb-3'>
+      <div className='flex items-center justify-between py-2'>
+        <span className='text-foreground text-xs font-semibold tracking-wider uppercase'>
+          {t('Modality')}
+        </span>
+      </div>
+      <div className='space-y-1'>
+        {visibleModalities.map((modality) => {
+          const Icon = MODALITY_ICONS[modality]
+          const active = props.value === modality
+          return (
+            <button
+              key={modality}
+              type='button'
+              onClick={() => props.onChange(modality)}
+              aria-pressed={active}
+              className={cn(
+                'flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all',
+                active
+                  ? 'bg-primary/12 text-primary ring-primary/25 ring-1'
+                  : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
+              )}
+            >
+              <span className='flex min-w-0 items-center gap-2'>
+                <Icon className='size-3.5 shrink-0' />
+                <span className='truncate'>{labels[modality]}</span>
+              </span>
+              <span
+                className={cn(
+                  'rounded-md px-1.5 py-0.5 font-mono text-[11px] tabular-nums',
+                  active
+                    ? 'bg-background/80 text-primary'
+                    : 'bg-muted/80 text-muted-foreground'
+                )}
+              >
+                {props.counts[modality]}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 function FilterSection(props: FilterSectionProps) {
   return (
     <Collapsible
-      defaultOpen
+      defaultOpen={props.defaultOpen ?? true}
       className='border-border/70 border-b pb-3 last:border-b-0'
     >
-      <CollapsibleTrigger className='group flex w-full items-center justify-between py-2.5 text-left'>
-        <span className='text-foreground text-sm font-semibold'>
-          {props.title}
+      <CollapsibleTrigger className='group flex w-full items-center justify-between gap-2 py-2.5 text-left'>
+        <span className='flex min-w-0 items-center gap-1.5'>
+          <span className='text-foreground shrink-0 text-xs font-semibold tracking-wider uppercase'>
+            {props.title}
+          </span>
+          {props.activeLabel && (
+            <span
+              title={props.activeLabel}
+              className='bg-primary/10 text-primary max-w-36 truncate rounded-full px-1.5 py-px text-[11px] leading-4 font-medium'
+            >
+              {props.activeLabel}
+            </span>
+          )}
         </span>
-        <ChevronDown className='text-muted-foreground size-4 transition-transform group-data-[panel-open]:rotate-180' />
+        <ChevronDown className='text-muted-foreground size-4 shrink-0 transition-transform group-data-[panel-open]:rotate-180' />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className='flex flex-wrap gap-1.5'>
+        <div
+          className={cn(
+            'flex flex-wrap gap-1.5',
+            props.scrollable && 'hover-scrollbar max-h-52 overflow-y-auto pr-1'
+          )}
+        >
           {props.options.map((option) => (
             <FilterChip
               key={option.value}
@@ -142,6 +258,11 @@ function FilterSection(props: FilterSectionProps) {
             />
           ))}
         </div>
+        {props.hint && (
+          <p className='text-muted-foreground/80 mt-2 text-[11px] leading-4'>
+            {props.hint}
+          </p>
+        )}
       </CollapsibleContent>
     </Collapsible>
   )
@@ -151,48 +272,57 @@ export const PricingSidebar = memo(function PricingSidebar(
   props: PricingSidebarProps
 ) {
   const { t } = useTranslation()
-  const counts = useMemo(() => {
-    const vendors = new Map<string, number>()
-    const tags = new Map<string, number>()
-    const endpoints = new Map<string, number>()
-    const quotas = { token: 0, request: 0, task: 0 }
+  const modalityFilter = props.modalityFilter ?? MODALITIES.ALL
+
+  const modalityCounts = useMemo(() => {
+    const counts: Record<ModalityFilterOption, number> = {
+      [MODALITIES.ALL]: props.models.length,
+      [MODALITIES.TEXT]: 0,
+      [MODALITIES.IMAGE]: 0,
+      [MODALITIES.VIDEO]: 0,
+      [MODALITIES.AUDIO]: 0,
+      [MODALITIES.EMBEDDING]: 0,
+    }
     for (const model of props.models) {
+      counts[getModelSquareModality(model)]++
+    }
+    return counts
+  }, [props.models])
+
+  const scopedModels = useMemo(
+    () => filterByModality(props.models, modalityFilter),
+    [props.models, modalityFilter]
+  )
+
+  const vendorCounts = useMemo(() => {
+    const vendors = new Map<string, number>()
+    for (const model of scopedModels) {
       if (model.vendor_name) {
         vendors.set(
           model.vendor_name,
           (vendors.get(model.vendor_name) ?? 0) + 1
         )
       }
-      for (const tag of new Set(
-        parseTags(model.tags).map((tag) => tag.toLowerCase())
-      )) {
-        tags.set(tag, (tags.get(tag) ?? 0) + 1)
-      }
-      for (const endpoint of new Set(model.supported_endpoint_types ?? [])) {
-        endpoints.set(endpoint, (endpoints.get(endpoint) ?? 0) + 1)
-      }
-      const quotaType = getModelQuotaType(model)
-      if (quotaType) quotas[quotaType]++
     }
-    return { vendors, tags, endpoints, quotas }
-  }, [props.models])
-  const quotaTypeLabels = getQuotaTypeLabels(t)
-  const endpointTypeLabels = getEndpointTypeLabels(t)
+    return vendors
+  }, [scopedModels])
 
   const vendorOptions: FilterOption[] = [
     {
       value: FILTER_ALL,
       label: t('All Vendors'),
-      count: props.models.length,
+      count: scopedModels.length,
     },
     ...props.vendors
       .map((vendor) => ({
         value: vendor.name,
         label: vendor.name,
-        count: counts.vendors.get(vendor.name) ?? 0,
+        count: vendorCounts.get(vendor.name) ?? 0,
         icon: vendor.icon ? getLobeIcon(vendor.icon, 14) : undefined,
       }))
-      .filter((vendor) => vendor.count > 0),
+      .filter(
+        (vendor) => vendor.count > 0 || vendor.value === props.vendorFilter
+      ),
   ]
 
   const groupOptions: FilterOption[] = [
@@ -207,64 +337,25 @@ export const PricingSidebar = memo(function PricingSidebar(
     })),
   ]
 
-  const quotaOptions: FilterOption[] = [
-    {
-      value: QUOTA_TYPES.ALL,
-      label: quotaTypeLabels[QUOTA_TYPES.ALL],
-      count: props.models.length,
-    },
-    {
-      value: QUOTA_TYPES.TOKEN,
-      label: quotaTypeLabels[QUOTA_TYPES.TOKEN],
-      count: counts.quotas.token,
-    },
-    {
-      value: QUOTA_TYPES.REQUEST,
-      label: quotaTypeLabels[QUOTA_TYPES.REQUEST],
-      count: counts.quotas.request,
-    },
-    {
-      value: QUOTA_TYPES.TASK,
-      label: quotaTypeLabels[QUOTA_TYPES.TASK],
-      count: counts.quotas.task,
-    },
-  ]
-
-  const tagOptions: FilterOption[] = [
-    {
-      value: FILTER_ALL,
-      label: t('All Tags'),
-      count: props.models.length,
-    },
-    ...props.tags.map((tag) => ({
-      value: tag,
-      label: tag,
-      count: counts.tags.get(tag.toLowerCase()) ?? 0,
-    })),
-  ]
-
-  const endpointOptions: FilterOption[] = [
-    {
-      value: ENDPOINT_TYPES.ALL,
-      label: endpointTypeLabels[ENDPOINT_TYPES.ALL],
-      count: props.models.length,
-    },
-    ...Object.entries(endpointTypeLabels)
-      .filter(([value]) => value !== ENDPOINT_TYPES.ALL)
-      .map(([value, label]) => ({
-        value,
-        label,
-        count: counts.endpoints.get(value) ?? 0,
-      })),
-  ]
+  const groupHint =
+    props.groupFilter === FILTER_ALL && props.groups.length > 1
+      ? t('{{count}} groups available · showing best price', {
+          count: props.groups.length,
+        })
+      : undefined
 
   return (
-    <aside className={cn('bg-card rounded-xl border p-3', props.className)}>
-      <div className='mb-2.5 flex items-center justify-between gap-2'>
+    <aside
+      className={cn(
+        'bg-card/90 ring-foreground/10 rounded-xl p-3.5 shadow-xs ring-1 backdrop-blur-xs',
+        props.className
+      )}
+    >
+      <div className='mb-2 flex items-center justify-between gap-2'>
         <div>
           <h2 className='text-foreground text-sm font-bold'>{t('Filter')}</h2>
-          <p className='text-muted-foreground mt-1 text-xs'>
-            {t('Refine models by provider, group, type, and tags.')}
+          <p className='text-muted-foreground mt-0.5 text-[11px]'>
+            {t('Refine models by modality, vendor, and group.')}
           </p>
         </div>
         <Button
@@ -280,42 +371,33 @@ export const PricingSidebar = memo(function PricingSidebar(
         </Button>
       </div>
 
-      {props.hasActiveFilters && (
-        <Badge variant='secondary' className='mb-3'>
-          {t('Filters active')}
-        </Badge>
-      )}
-
       <div className='space-y-1'>
-        <FilterSection
-          title={t('Groups')}
-          value={props.groupFilter}
-          options={groupOptions}
-          onChange={props.onGroupChange}
-        />
+        {props.onModalityChange && (
+          <ModalityRail
+            value={modalityFilter}
+            counts={modalityCounts}
+            onChange={props.onModalityChange}
+          />
+        )}
         <FilterSection
           title={t('All Vendors')}
           value={props.vendorFilter}
           options={vendorOptions}
           onChange={props.onVendorChange}
+          activeLabel={
+            props.vendorFilter === FILTER_ALL ? undefined : props.vendorFilter
+          }
+          scrollable={vendorOptions.length > 10}
         />
         <FilterSection
-          title={t('Model Tags')}
-          value={props.tagFilter}
-          options={tagOptions}
-          onChange={props.onTagChange}
-        />
-        <FilterSection
-          title={t('Pricing Type')}
-          value={props.quotaTypeFilter}
-          options={quotaOptions}
-          onChange={props.onQuotaTypeChange}
-        />
-        <FilterSection
-          title={t('Endpoint Type')}
-          value={props.endpointTypeFilter}
-          options={endpointOptions}
-          onChange={props.onEndpointTypeChange}
+          title={t('Groups')}
+          value={props.groupFilter}
+          options={groupOptions}
+          onChange={props.onGroupChange}
+          activeLabel={
+            props.groupFilter === FILTER_ALL ? undefined : props.groupFilter
+          }
+          hint={groupHint}
         />
       </div>
     </aside>

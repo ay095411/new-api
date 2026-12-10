@@ -125,3 +125,52 @@ it.each([
     expect(screen.getByPlaceholderText('Minimum 1')).toBeVisible()
   }
 )
+
+it('displays the default redemption shop quick-entry link and respects a custom topupLink', () => {
+  const baseProps = {
+    topupInfo: {
+      enable_online_topup: false,
+      enable_stripe_topup: false,
+      pay_methods: [],
+      min_topup: 1,
+      stripe_min_topup: 1,
+      amount_options: [],
+      discount: {},
+    },
+    presetAmounts: [],
+    selectedPreset: null,
+    topupAmount: 1,
+    paymentAmount: 1,
+    calculating: false,
+    paymentLoading: null,
+    redemptionCode: '',
+    redeeming: false,
+    onSelectPreset: vi.fn(),
+    onTopupAmountChange: vi.fn(),
+    onPaymentMethodSelect: vi.fn(),
+    onRedemptionCodeChange: vi.fn(),
+    onRedeem: vi.fn(),
+  }
+
+  const { rerender } = render(
+    <I18nextProvider i18n={i18n}>
+      <RechargeFormCard {...baseProps} />
+    </I18nextProvider>
+  )
+
+  const defaultLink = screen.getByRole('link', { name: '购买兑换码' })
+  expect(defaultLink).toHaveAttribute('href', 'https://wzyp.cn/shop/FBQSV65P')
+  expect(screen.getByText('购买兑换码充值')).toBeVisible()
+  expect(screen.queryByText('https://wzyp.cn/shop/FBQSV65P')).toBeNull()
+
+  rerender(
+    <I18nextProvider i18n={i18n}>
+      <RechargeFormCard {...baseProps} topupLink='https://custom.example/shop' />
+    </I18nextProvider>
+  )
+
+  expect(screen.getByRole('link', { name: '购买兑换码' })).toHaveAttribute(
+    'href',
+    'https://custom.example/shop'
+  )
+})

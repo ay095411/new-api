@@ -150,6 +150,13 @@ export type SiteSettings = {
   ServerAddress: string
   TaskPublicAddress: string
   'general_setting.docs_link': string
+  'general_setting.top_notice_enabled': boolean
+  'general_setting.top_notice_text': string
+  'general_setting.top_notice_image': string
+  'general_setting.top_notice_qrcode': string
+  'general_setting.top_notice_contact_text': string
+  'general_setting.top_notice_dialog_title': string
+  'general_setting.top_notice_dialog_description': string
   'legal.user_agreement': string
   'legal.privacy_policy': string
   HeaderNavModules: string

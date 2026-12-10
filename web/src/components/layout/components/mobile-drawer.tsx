@@ -280,13 +280,29 @@ export function MobileDrawer({
                         className='border-border border-b p-2.5 last:border-b-0'
                         variants={MOBILE_DRAWER_ANIMATION.menuItem as Variants}
                       >
-                        <Link
-                          to={link.href}
-                          className='text-primary/60 hover:text-primary/80 transition-colors'
-                          onClick={onClose}
-                        >
-                          {link.title}
-                        </Link>
+                        {link.disabled ? (
+                          <button
+                            type='button'
+                            aria-disabled='true'
+                            onClick={(event) => event.preventDefault()}
+                            className='text-muted-foreground/80 flex w-full cursor-default items-center justify-between gap-2 text-left select-none'
+                          >
+                            <span>{link.title}</span>
+                            {link.badge && (
+                              <span className='rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                                {link.badge}
+                              </span>
+                            )}
+                          </button>
+                        ) : (
+                          <Link
+                            to={link.href}
+                            className='text-primary/60 hover:text-primary/80 transition-colors'
+                            onClick={onClose}
+                          >
+                            {link.title}
+                          </Link>
+                        )}
                       </motion.div>
                     ))}
                   </AnimatePresence>

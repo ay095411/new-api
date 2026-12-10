@@ -16,11 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useNavigate } from '@tanstack/react-router'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { PageTransition } from '@/components/page-transition'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 
 import {
   LoadingSkeleton,
@@ -32,12 +34,21 @@ import {
   ModelCardGrid,
   ModelDetailsDrawer,
 } from './components'
-import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
+import {
+  EXCLUDED_GROUPS,
+  FILTER_ALL,
+  SORT_OPTIONS,
+  VIEW_MODES,
+} from './constants'
 import { useFilters } from './hooks/use-filters'
 import { usePricingData } from './hooks/use-pricing-data'
+import { getModalityAmbientGradient } from './lib/catalog-insights'
+
+const MAX_SPOTLIGHT_MODELS = 5
 
 export function Pricing() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const [selectedModelName, setSelectedModelName] = useState<string | null>(
     null
   )
@@ -57,6 +68,7 @@ export function Pricing() {
 
   const {
     searchInput,
+    modalityFilter,
     sortBy,
     vendorFilter,
     groupFilter,
@@ -67,6 +79,7 @@ export function Pricing() {
     viewMode,
     showRechargePrice,
     setSearchInput,
+    setModalityFilter,
     setSortBy,
     setVendorFilter,
     setGroupFilter,
@@ -88,6 +101,19 @@ export function Pricing() {
     setSelectedModelName(modelName)
   }, [])
 
+  const isPlaygroundVisible = useIsSidebarModuleVisible('/playground')
+
+  const handleTryModel = useCallback(
+    (modelName: string) => {
+      if (!modelName) return
+      navigate({
+        to: '/playground',
+        search: { model: modelName },
+      })
+    },
+    [navigate]
+  )
+
   const selectedModel = useMemo(
     () =>
       selectedModelName
@@ -105,6 +131,33 @@ export function Pricing() {
       ),
     [usableGroup]
   )
+
+  const recommendedNames = useMemo(
+    () => new Set(modelOrder?.recommended ?? []),
+    [modelOrder?.recommended]
+  )
+
+  const spotlightModels = useMemo(() => {
+    if (
+      sortBy !== SORT_OPTIONS.RECOMMENDED ||
+      Boolean(searchInput.trim()) ||
+      vendorFilter !== FILTER_ALL ||
+      tagFilter !== FILTER_ALL ||
+      recommendedNames.size === 0
+    ) {
+      return []
+    }
+    return filteredModels
+      .filter((model) => recommendedNames.has(model.model_name))
+      .slice(0, MAX_SPOTLIGHT_MODELS)
+  }, [
+    sortBy,
+    searchInput,
+    vendorFilter,
+    tagFilter,
+    recommendedNames,
+    filteredModels,
+  ])
 
   const handleClearAll = useCallback(() => {
     clearFilters()
@@ -126,7 +179,10 @@ export function Pricing() {
       return (
         <ModelCardGrid
           models={filteredModels}
+          spotlightModels={spotlightModels}
+          recommendedNames={recommendedNames}
           onModelClick={handleModelClick}
+          onTryModel={isPlaygroundVisible ? handleTryModel : undefined}
           priceRate={priceRate}
           usdExchangeRate={usdExchangeRate}
           tokenUnit={tokenUnit}
@@ -152,7 +208,7 @@ export function Pricing() {
   if (isLoading) {
     return (
       <PublicLayout showMainContainer={false}>
-        <div className='mx-auto w-full max-w-[1800px] px-3 pt-16 pb-8 sm:px-6 sm:pt-20 sm:pb-10 xl:px-8'>
+        <div className='mx-auto w-full max-w-[1800px] px-3 pt-[calc(4.75rem+var(--top-notice-height,0px))] pb-8 sm:px-6 sm:pt-[calc(5.25rem+var(--top-notice-height,0px))] sm:pb-10 xl:px-8'>
           <LoadingSkeleton viewMode={viewMode} />
         </div>
       </PublicLayout>
@@ -164,34 +220,41 @@ export function Pricing() {
       <div className='relative'>
         <div
           aria-hidden
-          className='pointer-events-none absolute inset-x-0 top-0 h-[600px] opacity-20 dark:opacity-[0.10]'
+          className='pointer-events-none absolute inset-x-0 top-0 h-[440px] opacity-20 transition-all duration-500 dark:opacity-[0.11]'
           style={{
-            background: [
-              'radial-gradient(ellipse 60% 50% at 20% 20%, oklch(0.72 0.18 250 / 80%) 0%, transparent 70%)',
-              'radial-gradient(ellipse 50% 40% at 80% 15%, oklch(0.65 0.15 200 / 60%) 0%, transparent 70%)',
-              'radial-gradient(ellipse 40% 35% at 50% 70%, oklch(0.70 0.12 280 / 40%) 0%, transparent 70%)',
-            ].join(', '),
+            background: getModalityAmbientGradient(modalityFilter),
             maskImage:
               'linear-gradient(to bottom, black 40%, transparent 100%)',
             WebkitMaskImage:
               'linear-gradient(to bottom, black 40%, transparent 100%)',
           }}
         />
-        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-3 pt-16 pb-8 sm:px-6 sm:pt-20 sm:pb-10 xl:px-8'>
-          <header className='mx-auto mb-5 max-w-3xl pt-5 text-center sm:mb-10 sm:pt-10'>
-            <h1 className='text-[clamp(2rem,5.5vw,3.5rem)] leading-[1.15] font-bold tracking-tight'>
-              {t('Model Square')}
-            </h1>
-            <p className='text-muted-foreground/80 mt-3 text-sm sm:mt-4 sm:text-base'>
-              {t('This site currently has {{count}} models enabled', {
-                count: models?.length || 0,
-              })}
-            </p>
-            <p className='text-muted-foreground/60 mx-auto mt-2 max-w-2xl text-xs leading-relaxed sm:text-sm'>
-              {t(
-                'Discover curated AI models, compare pricing and capabilities, and choose the right model for every scenario.'
-              )}
-            </p>
+        <div
+          aria-hidden
+          className='pointer-events-none absolute inset-x-0 top-0 h-[360px] opacity-35'
+          style={{
+            backgroundImage:
+              'radial-gradient(color-mix(in srgb, var(--foreground) 12%, transparent) 1px, transparent 1px)',
+            backgroundSize: '20px 20px',
+            maskImage:
+              'linear-gradient(to bottom, black 15%, transparent 90%)',
+            WebkitMaskImage:
+              'linear-gradient(to bottom, black 15%, transparent 90%)',
+          }}
+        />
+
+        <PageTransition className='relative mx-auto w-full max-w-[1800px] px-3 pt-[calc(4.75rem+var(--top-notice-height,0px))] pb-8 sm:px-6 sm:pt-[calc(5.25rem+var(--top-notice-height,0px))] sm:pb-10 xl:px-8'>
+          <header className='mb-5 flex flex-col gap-3 pt-2 lg:flex-row lg:items-end lg:justify-between lg:gap-6'>
+            <div className='min-w-0 space-y-1'>
+              <h1 className='font-serif text-2xl font-bold tracking-tight sm:text-3xl'>
+                {t('Model Square')}
+              </h1>
+              <p className='text-muted-foreground/80 max-w-2xl text-xs leading-relaxed sm:text-sm'>
+                {t(
+                  'Discover curated AI models, compare capabilities, and inspect live pricing and availability.'
+                )}
+              </p>
+            </div>
             <SearchBar
               value={searchInput}
               onChange={setSearchInput}
@@ -199,12 +262,14 @@ export function Pricing() {
               placeholder={t(
                 'Search model name, provider, endpoint, or tag...'
               )}
-              className='mx-auto mt-4 max-w-2xl sm:mt-6'
+              className='w-full shrink-0 lg:w-96 xl:w-[440px]'
             />
           </header>
 
-          <div className='grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]'>
+          <div className='grid gap-4 xl:grid-cols-[272px_minmax(0,1fr)]'>
             <PricingSidebar
+              modalityFilter={modalityFilter}
+              onModalityChange={setModalityFilter}
               quotaTypeFilter={quotaTypeFilter}
               endpointTypeFilter={endpointTypeFilter}
               vendorFilter={vendorFilter}
@@ -222,7 +287,7 @@ export function Pricing() {
               models={models || []}
               hasActiveFilters={hasActiveFilters}
               onClearFilters={clearFilters}
-              className='hover-scrollbar sticky top-20 hidden max-h-[calc(100dvh-6rem)] self-start overflow-y-auto xl:block'
+              className='hover-scrollbar sticky top-[calc(5rem+var(--top-notice-height,0px))] hidden max-h-[calc(100dvh-6rem-var(--top-notice-height,0px))] self-start overflow-y-auto xl:block'
             />
 
             <main className='min-w-0 space-y-4'>
@@ -237,6 +302,8 @@ export function Pricing() {
                 onRechargePriceChange={setShowRechargePrice}
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
+                modalityFilter={modalityFilter}
+                onModalityChange={setModalityFilter}
                 quotaTypeFilter={quotaTypeFilter}
                 endpointTypeFilter={endpointTypeFilter}
                 vendorFilter={vendorFilter}
@@ -281,6 +348,7 @@ export function Pricing() {
               usdExchangeRate={usdExchangeRate ?? 1}
               tokenUnit={tokenUnit}
               showRechargePrice={showRechargePrice}
+              onTryModel={isPlaygroundVisible ? handleTryModel : undefined}
             />
           )}
         </PageTransition>

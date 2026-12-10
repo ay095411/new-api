@@ -20,6 +20,7 @@ import {
   SORT_OPTIONS,
   MODEL_ORDER_SORTS,
   FILTER_ALL,
+  MODALITIES,
   QUOTA_TYPES,
   QUOTA_TYPE_VALUES,
   ENDPOINT_TYPES,
@@ -27,6 +28,7 @@ import {
   type SortOption,
 } from '../constants'
 import type { ModelOrder, PricingModel } from '../types'
+import { getModelSquareModality } from './catalog-insights'
 import { compileBillingExpression } from './billing-expression/parser'
 import { visitExpression } from './billing-expression/types'
 import {
@@ -259,12 +261,24 @@ export function sortModels(
 }
 
 /**
+ * Filter models by modality
+ */
+export function filterByModality(
+  models: PricingModel[],
+  modality: string
+): PricingModel[] {
+  if (!modality || modality === MODALITIES.ALL) return models
+  return models.filter((m) => getModelSquareModality(m) === modality)
+}
+
+/**
  * Apply all filters and sorting to models
  */
 export function filterAndSortModels(
   models: PricingModel[],
   filters: {
     search: string
+    modality?: string
     vendor: string
     group: string
     quotaType: string
@@ -275,6 +289,7 @@ export function filterAndSortModels(
   }
 ): PricingModel[] {
   let result = filterBySearch(models, filters.search)
+  result = filterByModality(result, filters.modality ?? MODALITIES.ALL)
   result = filterByVendor(result, filters.vendor)
   result = filterByGroup(result, filters.group)
   result = filterByQuotaType(result, filters.quotaType)

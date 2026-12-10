@@ -29,6 +29,7 @@ export type TopNavLink = {
   disabled?: boolean
   requiresAuth?: boolean
   external?: boolean
+  badge?: string
 }
 
 /**
@@ -78,6 +79,14 @@ export function useTopNavLinks(): TopNavLink[] {
     const requiresAuth = pricing.requireAuth && !isAuthed
     links.push({ title: t('Model Square'), href: '/pricing', requiresAuth })
   }
+
+  // Infinite Canvas (coming soon placeholder next to Model Square)
+  links.push({
+    title: t('Infinite Canvas'),
+    href: '#infinite-canvas',
+    disabled: true,
+    badge: t('Coming Soon'),
+  })
 
   // Rankings
   const rankings = modules?.rankings

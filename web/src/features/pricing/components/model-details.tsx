@@ -20,6 +20,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
+  Calculator,
   CalendarClock,
   Code2,
   FileText,
@@ -27,6 +28,7 @@ import {
   Info,
   Layers,
   Maximize2,
+  Play,
   Sparkles,
   Timer,
 } from 'lucide-react'
@@ -56,6 +58,7 @@ import {
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
@@ -107,6 +110,7 @@ import type {
 } from '../types'
 import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
+import { ModelCostEstimator } from './model-cost-estimator'
 import { ModelDetailsApi } from './model-details-api'
 import { ModelDetailsPerformance } from './model-details-performance'
 
@@ -599,7 +603,10 @@ function ModelBackendDetailsSection(props: { model: PricingModel }) {
 // Model header (always visible above the detail sections)
 // ----------------------------------------------------------------------------
 
-function ModelHeader(props: { model: PricingModel }) {
+function ModelHeader(props: {
+  model: PricingModel
+  onTryModel?: (modelName: string) => void
+}) {
   const { t } = useTranslation()
   const model = props.model
   const modelIconKey = model.icon || model.vendor_icon
@@ -608,19 +615,33 @@ function ModelHeader(props: { model: PricingModel }) {
 
   return (
     <header className='pb-4'>
-      <div className='flex items-center gap-2.5'>
-        {modelIcon}
-        <h1 className='font-mono text-xl font-bold tracking-tight sm:text-2xl'>
-          {model.model_name}
-        </h1>
-        <CopyButton
-          value={model.model_name || ''}
-          className='size-6'
-          iconClassName='size-3'
-          tooltip={t('Copy model name')}
-          successTooltip={t('Copied!')}
-          aria-label={t('Copy model name')}
-        />
+      <div className='flex flex-wrap items-center justify-between gap-2.5'>
+        <div className='flex min-w-0 items-center gap-2.5'>
+          {modelIcon}
+          <h1 className='font-mono text-xl font-bold tracking-tight sm:text-2xl'>
+            {model.model_name}
+          </h1>
+          <CopyButton
+            value={model.model_name || ''}
+            className='size-6'
+            iconClassName='size-3'
+            tooltip={t('Copy model name')}
+            successTooltip={t('Copied!')}
+            aria-label={t('Copy model name')}
+          />
+        </div>
+        {props.onTryModel && (
+          <Button
+            type='button'
+            size='sm'
+            variant='outline'
+            className='h-8 gap-1.5 text-xs'
+            onClick={() => props.onTryModel?.(model.model_name || '')}
+          >
+            <Play className='size-3.5' />
+            {t('Try in Playground')}
+          </Button>
+        )}
       </div>
       <div className='mt-1 flex flex-wrap items-center gap-1.5 text-xs'>
         {model.vendor_name && (
@@ -1481,7 +1502,7 @@ function ProviderGroupPricingSection(
   )
 }
 
-const TAB_VALUES = ['overview', 'performance', 'api'] as const
+const TAB_VALUES = ['overview', 'estimator', 'performance', 'api'] as const
 type TabValue = (typeof TAB_VALUES)[number]
 
 const TAB_META: Record<
@@ -1489,6 +1510,7 @@ const TAB_META: Record<
   { icon: React.ComponentType<{ className?: string }>; labelKey: string }
 > = {
   overview: { icon: Info, labelKey: 'Overview' },
+  estimator: { icon: Calculator, labelKey: 'Estimator' },
   performance: { icon: HeartPulse, labelKey: 'Performance' },
   api: { icon: Code2, labelKey: 'API' },
 }
@@ -1503,6 +1525,7 @@ export interface ModelDetailsContentProps {
   usdExchangeRate: number
   tokenUnit: TokenUnit
   showRechargePrice?: boolean
+  onTryModel?: (modelName: string) => void
 }
 
 export function ModelDetailsContent(props: ModelDetailsContentProps) {
@@ -1527,10 +1550,10 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
 
   return (
     <div className='@container/details space-y-4'>
-      <ModelHeader model={props.model} />
+      <ModelHeader model={props.model} onTryModel={props.onTryModel} />
 
       <Tabs defaultValue='overview' className='gap-4'>
-        <TabsList className='bg-muted/60 grid w-full grid-cols-3 gap-1 rounded-lg p-1 group-data-horizontal/tabs:h-auto'>
+        <TabsList className='bg-muted/60 grid w-full grid-cols-4 gap-1 rounded-lg p-1 group-data-horizontal/tabs:h-auto'>
           {TAB_VALUES.map((value) => {
             const Icon = TAB_META[value].icon
             return (
@@ -1587,6 +1610,16 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
           <ModelBackendDetailsSection model={props.model} />
         </TabsContent>
 
+        <TabsContent value='estimator' className='outline-none'>
+          <ModelCostEstimator
+            model={props.model}
+            priceRate={props.priceRate}
+            usdExchangeRate={props.usdExchangeRate}
+            tokenUnit={props.tokenUnit}
+            showRechargePrice={showRechargePrice}
+          />
+        </TabsContent>
+
         <TabsContent value='performance' className='outline-none'>
           <ModelDetailsPerformance model={props.model} />
         </TabsContent>
@@ -1640,6 +1673,7 @@ export function ModelDetails() {
   const { modelId } = useParams({ from: '/pricing/$modelId/' })
   const search = useSearch({ from: '/pricing/$modelId/' })
   const navigate = useNavigate()
+  const isPlaygroundVisible = useIsSidebarModuleVisible('/playground')
 
   const {
     models,
@@ -1729,6 +1763,14 @@ export function ModelDetails() {
           usdExchangeRate={usdExchangeRate ?? 1}
           tokenUnit={tokenUnit}
           showRechargePrice={search.rechargePrice ?? false}
+          onTryModel={
+            isPlaygroundVisible
+              ? (modelName) => {
+                  if (!modelName) return
+                  navigate({ to: '/playground', search: { model: modelName } })
+                }
+              : undefined
+          }
           endpointMap={
             (endpointMap as Record<
               string,

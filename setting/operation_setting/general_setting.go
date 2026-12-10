@@ -20,6 +20,14 @@ type GeneralSetting struct {
 	CustomCurrencySymbol string `json:"custom_currency_symbol"`
 	// 自定义货币与美元汇率（1 USD = X Custom）
 	CustomCurrencyExchangeRate float64 `json:"custom_currency_exchange_rate"`
+	// 顶部常驻通知栏：是否显示、文案、配图、联系客服二维码及按钮/弹窗文案
+	TopNoticeEnabled           bool   `json:"top_notice_enabled"`
+	TopNoticeText              string `json:"top_notice_text"`
+	TopNoticeImage             string `json:"top_notice_image"`
+	TopNoticeQrcode            string `json:"top_notice_qrcode"`
+	TopNoticeContactText       string `json:"top_notice_contact_text"`
+	TopNoticeDialogTitle       string `json:"top_notice_dialog_title"`
+	TopNoticeDialogDescription string `json:"top_notice_dialog_description"`
 }
 
 // 默认配置
@@ -30,6 +38,13 @@ var generalSetting = GeneralSetting{
 	QuotaDisplayType:           QuotaDisplayTypeUSD,
 	CustomCurrencySymbol:       "¤",
 	CustomCurrencyExchangeRate: 1.0,
+	TopNoticeEnabled:           true,
+	TopNoticeText:              "量大可谈",
+	TopNoticeImage:             "",
+	TopNoticeQrcode:            "",
+	TopNoticeContactText:       "",
+	TopNoticeDialogTitle:       "",
+	TopNoticeDialogDescription: "",
 }
 
 func init() {

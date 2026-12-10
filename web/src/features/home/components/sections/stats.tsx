@@ -16,8 +16,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useRef, useEffect, useCallback } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+
+import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
+import { cn } from '@/lib/utils'
+
+import { usePricingModuleAccess } from '../../hooks'
+import { buildLandingStats, hasLandingStats } from '../../lib/landing-stats'
 
 interface CounterProps {
   end: number
@@ -78,7 +84,7 @@ function Counter(props: CounterProps) {
 
   return (
     <span ref={ref} className='tabular-nums'>
-      {prefix}0{suffix}
+      {`${prefix}${formatValue(end)}${suffix}`}
     </span>
   )
 }
@@ -89,39 +95,91 @@ interface StatsProps {
 
 interface StatItem {
   end: number
-  suffix: string
   label: string
-  decimals?: number
+  detail: string
+  dotClassName: string
 }
 
-export function Stats(_props: StatsProps) {
+export function Stats(props: StatsProps) {
   const { t } = useTranslation()
+  const { dataAvailable } = usePricingModuleAccess()
+  const { models, vendors, endpointMap, usableGroup } =
+    usePricingData(dataAvailable)
 
-  const stats: StatItem[] = [
-    { end: 50, suffix: '+', label: t('upstream services integrated') },
-    { end: 100, suffix: '+', label: t('model billing support') },
-    { end: 50, suffix: '+', label: t('compatible API routes') },
-    { end: 10, suffix: '+', label: t('scheduling controls') },
+  const stats = useMemo(
+    () => buildLandingStats(models, vendors, endpointMap, usableGroup),
+    [endpointMap, models, usableGroup, vendors]
+  )
+
+  // Without pricing data every figure would read as zero, which looks like an
+  // empty deployment. Hide the strip rather than advertise nothing.
+  if (!hasLandingStats(stats)) return null
+
+  const items: StatItem[] = [
+    {
+      end: stats.models,
+      label: t('models available'),
+      detail: t('Chat, embeddings, images and tasks'),
+      dotClassName: 'bg-blue-500',
+    },
+    {
+      end: stats.endpoints,
+      label: t('API endpoints'),
+      detail: t('OpenAI, Anthropic and Gemini protocols'),
+      dotClassName: 'bg-foreground',
+    },
+    {
+      end: stats.vendors,
+      label: t('upstream providers'),
+      detail: t('OpenAI, Claude, Gemini and more'),
+      dotClassName: 'bg-sky-500',
+    },
+    {
+      end: stats.groups,
+      label: t('billing groups'),
+      detail: t('Independent ratio per billing group'),
+      dotClassName: 'bg-emerald-500',
+    },
   ]
 
   return (
-    <div className='border-border/40 bg-muted/10 relative z-10 border-y'>
-      <div className='mx-auto max-w-6xl px-6 py-10 md:py-12'>
-        <div className='grid grid-cols-2 gap-8 md:grid-cols-4 md:gap-12'>
-          {stats.map((s) => (
-            <div
-              key={s.label}
-              className='flex flex-col items-center text-center'
-            >
-              <span className='text-2xl font-bold tracking-tight md:text-3xl'>
-                <Counter end={s.end} suffix={s.suffix} decimals={s.decimals} />
+    <div
+      className={cn(
+        'landing-animate-fade-up border-border/70 bg-card/85 overflow-hidden rounded-2xl border opacity-0 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_16px_40px_-32px_rgba(16,24,40,0.28)] backdrop-blur-sm',
+        props.className
+      )}
+      style={{ animationDelay: '220ms' }}
+    >
+      <div className='divide-border/60 grid grid-cols-2 md:grid-cols-4 md:divide-x'>
+        {items.map((item, index) => (
+          <div
+            key={item.label}
+            className={cn(
+              'flex flex-col gap-1 px-4 py-4 text-left md:px-5 md:py-4.5',
+              index < 2 && 'border-border/60 border-b md:border-b-0',
+              index % 2 === 1 && 'border-border/60 border-l md:border-l-0'
+            )}
+          >
+            <div className='flex items-baseline gap-2'>
+              <span className='font-mono text-2xl leading-none font-bold tracking-tight tabular-nums'>
+                <Counter end={item.end} />
               </span>
-              <span className='text-muted-foreground mt-1.5 text-xs'>
-                {s.label}
+              <span className='text-foreground/85 inline-flex items-center gap-1.5 text-[12px] font-medium'>
+                <span
+                  aria-hidden
+                  className={cn(
+                    'size-1.5 shrink-0 rounded-full',
+                    item.dotClassName
+                  )}
+                />
+                <span>{item.label}</span>
               </span>
             </div>
-          ))}
-        </div>
+            <span className='text-muted-foreground/80 mt-0.5 text-[11px] leading-relaxed'>
+              {item.detail}
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   )

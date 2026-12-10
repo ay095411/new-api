@@ -26,25 +26,57 @@ import { getHomePageContent } from '../api'
 import type { HomePageContentResult } from '../types'
 
 const STORAGE_KEY = 'home_page_content'
+/** Remembers that this deployment serves the built-in landing page. */
+const MODE_KEY = 'home_page_content_mode'
+
+interface HomePageState {
+  content: string
+  /** True once the page knows what to render, so repeat visits never block. */
+  isLoaded: boolean
+}
+
+function readStoredState(): HomePageState {
+  try {
+    const content = localStorage.getItem(STORAGE_KEY) ?? ''
+    return {
+      content,
+      isLoaded: content !== '' || localStorage.getItem(MODE_KEY) === 'default',
+    }
+  } catch {
+    return { content: '', isLoaded: false }
+  }
+}
+
+function writeStoredState(content: string) {
+  try {
+    if (content) {
+      localStorage.setItem(STORAGE_KEY, content)
+      localStorage.setItem(MODE_KEY, 'custom')
+      return
+    }
+    localStorage.removeItem(STORAGE_KEY)
+    localStorage.setItem(MODE_KEY, 'default')
+  } catch {
+    // Storage can be unavailable in private mode; the page still works.
+  }
+}
 
 /**
  * Hook to load and manage custom home page content
  * Supports both Markdown/HTML content and iframe URLs
+ *
+ * The persisted snapshot decides the first paint: a deployment whose home
+ * page content was already known on the previous visit renders immediately
+ * instead of waiting for the API round trip. The request still runs and
+ * replaces the snapshot whenever an admin changes it.
  */
 export function useHomePageContent(): HomePageContentResult {
-  const [content, setContent] = useState<string>('')
-  const [isLoaded, setIsLoaded] = useState(false)
+  const [state, setState] = useState<HomePageState>(readStoredState)
 
   useEffect(() => {
     let mounted = true
 
     const loadContent = async () => {
-      // Load from localStorage first for immediate display
-      const cached = localStorage.getItem(STORAGE_KEY)
-      if (cached && mounted) {
-        setContent(cached)
-      }
-
       try {
         const response = await getHomePageContent()
         const { success, data } = response
@@ -52,20 +84,17 @@ export function useHomePageContent(): HomePageContentResult {
         if (!mounted) return
 
         if (success && data) {
-          setContent(data)
-          localStorage.setItem(STORAGE_KEY, data)
+          setState({ content: data, isLoaded: true })
+          writeStoredState(data)
         } else {
-          // Clear content if API returns empty
-          setContent('')
-          localStorage.removeItem(STORAGE_KEY)
+          setState({ content: '', isLoaded: true })
+          writeStoredState('')
         }
       } catch (error) {
         if (!mounted) return
+        // Keep whatever was cached: a failed refresh must not blank the page.
+        setState((previous) => ({ ...previous, isLoaded: true }))
         handleServerError(error, i18next.t('Failed to load home page content'))
-      } finally {
-        if (mounted) {
-          setIsLoaded(true)
-        }
       }
     }
 
@@ -76,7 +105,7 @@ export function useHomePageContent(): HomePageContentResult {
     }
   }, [])
 
-  const isUrl = isHttpUrl(content)
+  const isUrl = isHttpUrl(state.content)
 
-  return { content, isLoaded, isUrl }
+  return { content: state.content, isLoaded: state.isLoaded, isUrl }
 }

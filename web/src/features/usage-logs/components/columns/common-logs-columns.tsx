@@ -692,8 +692,8 @@ export function useCommonLogsColumns(
             <div className='flex w-fit flex-col gap-0.5'>
               <ModelBadge
                 modelName={modelInfo.name}
-                actualModel={modelInfo.actualModel}
-                responseModel={modelInfo.responseModel}
+                actualModel={isAdmin ? modelInfo.actualModel : undefined}
+                responseModel={isAdmin ? modelInfo.responseModel : undefined}
               />
               {requestPlugins?.length ? (
                 <RequestPluginLogMarker items={requestPlugins} />

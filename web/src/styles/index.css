@@ -30,6 +30,59 @@ For commercial licensing, please contact support@quantumnous.com
 @import './theme.css';
 @import './theme-presets.css';
 
+@layer components {
+  .account-entry {
+    @apply bg-background relative isolate grid min-h-svh;
+    background-image:
+      radial-gradient(
+        ellipse at 10% 14%,
+        color-mix(in srgb, var(--color-blue-400) 22%, transparent),
+        transparent 48%
+      ),
+      radial-gradient(
+        ellipse at 92% 82%,
+        color-mix(in srgb, var(--color-violet-400) 20%, transparent),
+        transparent 50%
+      );
+  }
+
+  .account-entry::before {
+    content: '';
+    @apply pointer-events-none absolute inset-0 -z-10;
+    background-image: radial-gradient(
+      color-mix(in srgb, var(--foreground) 12%, transparent) 1px,
+      transparent 1px
+    );
+    background-size: 20px 20px;
+    mask-image: linear-gradient(130deg, black, transparent 70%);
+  }
+
+  .account-entry-body {
+    @apply mx-auto grid w-full max-w-7xl min-w-0 place-items-center px-4 pt-24 pb-8 sm:px-8 sm:pt-28 sm:pb-12;
+  }
+
+  .account-entry-card {
+    @apply border-border bg-card text-card-foreground relative mx-auto w-full max-w-[30rem] min-w-0 rounded-3xl border px-6 py-8 shadow-xl shadow-indigo-950/10 sm:px-8 sm:py-10;
+  }
+
+  .account-entry-card::before {
+    content: '';
+    @apply mb-6 block h-1 w-10 rounded-full bg-linear-to-r from-blue-500 to-violet-500;
+  }
+
+  .account-entry-card button[type='submit'] {
+    @apply min-h-11 rounded-xl;
+  }
+
+  .account-password-meter [role='meter'] {
+    @apply mt-1 gap-1;
+  }
+
+  .account-password-meter > div:nth-of-type(n + 2) {
+    display: none;
+  }
+}
+
 @layer base {
   :root {
     /* Mobile browser toolbars change dvh; 50% positioning and vh still use
@@ -743,5 +796,154 @@ For commercial licensing, please contact support@quantumnous.com
 @media (prefers-reduced-motion: reduce) {
   .auto-group-flow-border {
     display: none;
+  }
+}
+
+/* ── Top notice bar ── */
+/* A narrow highlight band sweeps across the bar, pauses, then repeats. Two
+ * slow-moving layers underneath (a drifting glow and twinkling sparkles) keep
+ * the surface alive without turning the bar into a strobe. */
+@keyframes top-notice-sweep {
+  0% {
+    transform: translate3d(-160%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.55;
+  }
+  55% {
+    opacity: 0.3;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes top-notice-flow {
+  0% {
+    background-position:
+      0% 50%,
+      100% 50%;
+  }
+  100% {
+    background-position:
+      100% 50%,
+      0% 50%;
+  }
+}
+
+@keyframes top-notice-drift {
+  0%,
+  100% {
+    transform: translate3d(-5%, 0, 0) scale(1);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate3d(5%, 0, 0) scale(1.07);
+    opacity: 0.85;
+  }
+}
+
+@keyframes top-notice-twinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.9) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08) rotate(10deg);
+  }
+}
+
+.top-notice-sweep {
+  position: absolute;
+  top: -60%;
+  bottom: -60%;
+  left: 0;
+  width: 28%;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.55),
+    transparent
+  );
+  filter: blur(8px);
+  animation: top-notice-sweep 7s cubic-bezier(0.4, 0, 0.2, 1) 1.5s infinite;
+}
+
+.top-notice-drift {
+  position: absolute;
+  inset: -70% -6%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 44% 130% at 50% 50%,
+    rgba(99, 102, 241, 0.12),
+    transparent 68%
+  );
+  animation: top-notice-drift 15s ease-in-out infinite;
+}
+
+/* Theme-adaptive frosted announcement surface: airy luminous sky-indigo wash
+ * in light mode and deep obsidian-indigo glass in dark mode. */
+.top-notice-surface {
+  --tnc-deep: oklch(0.975 0.012 248);
+  --tnc-mid: oklch(0.955 0.025 256);
+  --tnc-warm: oklch(0.965 0.022 280);
+  --tnc-cool: oklch(0.82 0.08 235 / 0.22);
+  background-image:
+    linear-gradient(
+      108deg,
+      var(--tnc-deep) 0%,
+      var(--tnc-mid) 35%,
+      var(--tnc-warm) 60%,
+      var(--tnc-mid) 82%,
+      var(--tnc-deep) 100%
+    ),
+    radial-gradient(
+      ellipse 55% 170% at 50% 50%,
+      var(--tnc-cool),
+      transparent 72%
+    );
+  background-size:
+    280% 100%,
+    190% 160%;
+  background-position:
+    0% 50%,
+    100% 50%;
+  animation: top-notice-flow 18s ease-in-out infinite alternate;
+}
+
+.dark .top-notice-surface {
+  --tnc-deep: oklch(0.18 0.025 262);
+  --tnc-mid: oklch(0.23 0.07 262);
+  --tnc-warm: oklch(0.25 0.08 285);
+  --tnc-cool: oklch(0.48 0.14 235 / 0.22);
+}
+
+.dark .top-notice-sweep {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.14),
+    transparent
+  );
+}
+
+.top-notice-twinkle {
+  animation: top-notice-twinkle 3.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-notice-sweep {
+    display: none;
+  }
+
+  .top-notice-surface,
+  .top-notice-drift,
+  .top-notice-twinkle {
+    animation: none;
   }
 }

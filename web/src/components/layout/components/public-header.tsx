@@ -17,7 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -93,11 +100,69 @@ export function PublicHeader(props: PublicHeaderProps) {
   const notifications = useNotifications()
   const routerState = useRouterState()
   const pathname = routerState.location.pathname
+  const links = dynamicLinks.length > 0 ? dynamicLinks : navLinks
+
+  const navRef = useRef<HTMLDivElement>(null)
+  const tabRefs = useRef<(HTMLElement | null)[]>([])
+  const [indicator, setIndicator] = useState<{
+    left: number
+    width: number
+  } | null>(null)
+
+  // A tab stays selected on its own sub-pages (`/pricing/xxx` keeps
+  // "Model Square" highlighted) instead of dropping back to no selection.
+  const isActivePath = useCallback(
+    (href: string) => {
+      if (href === '/') return pathname === '/'
+      return pathname === href || pathname.startsWith(`${href}/`)
+    },
+    [pathname]
+  )
+
+  const activeTabIndex = links.findIndex(
+    (link) => !link.disabled && !link.external && isActivePath(link.href)
+  )
+  // The nav regenerates its link objects on every render, so the effect below
+  // keys off this content signature rather than the array identity.
+  const tabSignature = links
+    .map((link) => `${link.title}:${link.href}`)
+    .join('|')
+
+  useLayoutEffect(() => {
+    const container = navRef.current
+    if (!container) return
+
+    const measure = () => {
+      const active =
+        activeTabIndex >= 0 ? tabRefs.current[activeTabIndex] : null
+      const next = active
+        ? { left: active.offsetLeft, width: active.offsetWidth }
+        : null
+      setIndicator((previous) => {
+        if (!previous && !next) return previous
+        if (
+          previous &&
+          next &&
+          previous.left === next.left &&
+          previous.width === next.width
+        ) {
+          return previous
+        }
+        return next
+      })
+    }
+
+    measure()
+    // Language switches, font loads and the compact scrolled header all resize
+    // the row without re-rendering this component.
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [activeTabIndex, tabSignature])
 
   const user = auth.user
   const isAuthenticated = !!user
   const displaySiteName = customSiteName || systemName
-  const links = dynamicLinks.length > 0 ? dynamicLinks : navLinks
 
   let logoContent: ReactNode = (
     <HeaderLogo
@@ -113,7 +178,7 @@ export function PublicHeader(props: PublicHeaderProps) {
   let authContent = (
     <Button
       size='sm'
-      className='h-8 rounded-lg px-3.5 text-xs font-medium'
+      className='bg-foreground text-background hover:bg-foreground/90 h-8 rounded-full px-3.5 text-xs font-medium'
       render={<Link to='/sign-in' />}
     >
       {t('Sign in')}
@@ -199,11 +264,11 @@ export function PublicHeader(props: PublicHeaderProps) {
 
   return (
     <>
-      <header className='pointer-events-none fixed inset-x-0 top-0 z-50'>
+      <header className='pointer-events-none fixed inset-x-0 top-[var(--top-notice-height,0px)] z-50'>
         <div
           className={cn(
             'pointer-events-auto mx-auto transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
-            scrolled ? 'max-w-[52rem] px-3 pt-3' : 'max-w-7xl px-4 pt-0 md:px-6'
+            scrolled ? 'max-w-[58rem] px-3 pt-3' : 'max-w-7xl px-4 pt-0 md:px-6'
           )}
         >
           <nav
@@ -238,24 +303,70 @@ export function PublicHeader(props: PublicHeaderProps) {
             </div>
 
             {/* Desktop nav */}
-            <div className='hidden min-w-0 items-center gap-0.5 lg:flex'>
-              {links.map((link) => {
-                const isActive = pathname === link.href
+            <div
+              ref={navRef}
+              data-testid='nav-tabs'
+              className='relative hidden min-w-0 items-center gap-0.5 lg:flex'
+            >
+              {/* One shared pill glides between tabs, so switching reads as a
+                  single movement instead of two independent backgrounds. */}
+              <span
+                aria-hidden
+                data-testid='nav-active-indicator'
+                data-visible={indicator ? 'true' : 'false'}
+                className={cn(
+                  'bg-background ring-border/70 pointer-events-none absolute inset-y-0 my-auto h-8 rounded-full shadow-[0_1px_2px_rgba(16,24,40,0.06)] ring-1 transition-[transform,width,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none',
+                  indicator ? 'opacity-100' : 'opacity-0'
+                )}
+                style={{
+                  transform: `translateX(${indicator?.left ?? 0}px)`,
+                  width: indicator?.width ?? 0,
+                }}
+              />
+              {links.map((link, index) => {
+                if (link.disabled) {
+                  return (
+                    <button
+                      key={`${link.title}:${link.href}`}
+                      type='button'
+                      aria-disabled='true'
+                      title={
+                        link.badge
+                          ? `${t(link.title)} · ${t(link.badge)}`
+                          : t(link.title)
+                      }
+                      onClick={(event) => event.preventDefault()}
+                      className='text-muted-foreground/80 relative inline-flex shrink-0 cursor-default items-center rounded-full px-3 py-1.5 text-sm font-medium select-none'
+                    >
+                      <span>{t(link.title)}</span>
+                      {link.badge && (
+                        <span className='-mt-2.5 ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                          {t(link.badge)}
+                        </span>
+                      )}
+                    </button>
+                  )
+                }
+                const isActive = !link.external && isActivePath(link.href)
+                const tabClassName = cn(
+                  'relative min-w-0 truncate rounded-full px-3 py-1.5 text-sm font-medium transition-colors duration-200',
+                  isActive
+                    ? 'text-foreground'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                )
                 if (link.external) {
                   return (
                     <a
                       key={`${link.title}:${link.href}`}
+                      ref={(element) => {
+                        tabRefs.current[index] = element
+                      }}
                       href={link.href}
                       title={t(link.title)}
                       target='_blank'
                       rel='noopener noreferrer'
-                      aria-disabled={link.disabled}
-                      tabIndex={link.disabled ? -1 : undefined}
                       onClick={(event) => handleNavLinkClick(event, link)}
-                      className={cn(
-                        'text-muted-foreground hover:text-foreground min-w-0 truncate rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-200',
-                        link.disabled && 'pointer-events-none opacity-50'
-                      )}
+                      className={tabClassName}
                     >
                       {t(link.title)}
                     </a>
@@ -264,17 +375,14 @@ export function PublicHeader(props: PublicHeaderProps) {
                 return (
                   <Link
                     key={`${link.title}:${link.href}`}
+                    ref={(element) => {
+                      tabRefs.current[index] = element
+                    }}
                     to={link.href}
                     title={t(link.title)}
-                    disabled={link.disabled}
+                    aria-current={isActive ? 'page' : undefined}
                     onClick={(event) => handleNavLinkClick(event, link)}
-                    className={cn(
-                      'min-w-0 truncate rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-200',
-                      isActive
-                        ? 'text-foreground'
-                        : 'text-muted-foreground hover:text-foreground',
-                      link.disabled && 'pointer-events-none opacity-50'
-                    )}
+                    className={tabClassName}
                   >
                     {t(link.title)}
                   </Link>
@@ -362,18 +470,57 @@ export function PublicHeader(props: PublicHeaderProps) {
         <div className='flex h-full flex-col justify-between px-8 pt-20 pb-10'>
           <nav className='flex flex-col gap-1'>
             {links.map((link, i) => {
-              const isActive = pathname === link.href
+              const transitionStyle = {
+                transitionDelay: mobileOpen ? `${100 + i * 50}ms` : '0ms',
+              }
+              if (link.disabled) {
+                return (
+                  <button
+                    key={`${link.title}:${link.href}`}
+                    type='button'
+                    aria-disabled='true'
+                    onClick={(event) => event.preventDefault()}
+                    className={cn(
+                      'text-muted-foreground/80 flex cursor-default items-center gap-3 py-3 text-left text-base font-medium tracking-tight transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] select-none',
+                      mobileOpen
+                        ? 'translate-y-0 opacity-100'
+                        : 'translate-y-4 opacity-0'
+                    )}
+                    style={transitionStyle}
+                  >
+                    <span
+                      aria-hidden
+                      className='bg-foreground h-5 w-0.5 shrink-0 rounded-full opacity-0'
+                    />
+                    <span className='min-w-0 truncate'>{t(link.title)}</span>
+                    {link.badge && (
+                      <span className='inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-2 py-0.5 text-[11px] leading-none font-medium text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                        {t(link.badge)}
+                      </span>
+                    )}
+                  </button>
+                )
+              }
+              const isActive = !link.external && isActivePath(link.href)
               const linkClassName = cn(
                 'flex items-center gap-3 py-3 text-base font-medium tracking-tight transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
                 mobileOpen
                   ? 'translate-y-0 opacity-100'
                   : 'translate-y-4 opacity-0',
-                isActive ? 'text-foreground' : 'text-muted-foreground',
-                link.disabled && 'pointer-events-none opacity-50'
+                isActive ? 'text-foreground' : 'text-muted-foreground'
               )
-              const transitionStyle = {
-                transitionDelay: mobileOpen ? `${100 + i * 50}ms` : '0ms',
-              }
+              const tabContent = (
+                <>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'bg-foreground h-5 w-0.5 shrink-0 rounded-full transition-opacity duration-300',
+                      isActive ? 'opacity-100' : 'opacity-0'
+                    )}
+                  />
+                  <span className='min-w-0 truncate'>{t(link.title)}</span>
+                </>
+              )
               if (link.external) {
                 return (
                   <a
@@ -381,13 +528,11 @@ export function PublicHeader(props: PublicHeaderProps) {
                     href={link.href}
                     target='_blank'
                     rel='noopener noreferrer'
-                    aria-disabled={link.disabled}
-                    tabIndex={link.disabled ? -1 : undefined}
                     onClick={(event) => handleNavLinkClick(event, link, true)}
                     className={linkClassName}
                     style={transitionStyle}
                   >
-                    {t(link.title)}
+                    {tabContent}
                   </a>
                 )
               }
@@ -395,12 +540,12 @@ export function PublicHeader(props: PublicHeaderProps) {
                 <Link
                   key={`${link.title}:${link.href}`}
                   to={link.href}
-                  disabled={link.disabled}
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={(event) => handleNavLinkClick(event, link, true)}
                   className={linkClassName}
                   style={transitionStyle}
                 >
-                  {t(link.title)}
+                  {tabContent}
                 </Link>
               )
             })}

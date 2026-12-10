@@ -39,12 +39,20 @@ import {
   SettingsForm,
   SettingsFormGrid,
   SettingsFormGridItem,
+  SettingsSwitchField,
 } from '../components/settings-form-layout'
 import { SettingsPageFormActions } from '../components/settings-page-context'
 import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
 import { useUpdateOption } from '../hooks/use-update-option'
 import { isValidTaskPublicAddress } from './task-public-address'
+
+/** Accepts an absolute HTTP(S) URL or a site-relative path, or nothing. */
+function isValidImageAddress(value: string): boolean {
+  if (value === '') return true
+  if (value.startsWith('/')) return true
+  return /^https?:\/\/\S+$/i.test(value)
+}
 
 const _systemInfoSchema = z.object({
   SystemName: z.string().min(1),
@@ -56,6 +64,13 @@ const _systemInfoSchema = z.object({
   HomePageContent: z.string().optional(),
   general_setting: z.object({
     docs_link: z.string(),
+    top_notice_enabled: z.boolean(),
+    top_notice_text: z.string(),
+    top_notice_image: z.string().refine(isValidImageAddress),
+    top_notice_qrcode: z.string().refine(isValidImageAddress),
+    top_notice_contact_text: z.string(),
+    top_notice_dialog_title: z.string(),
+    top_notice_dialog_description: z.string(),
   }),
   legal: z.object({
     user_agreement: z.string().optional(),
@@ -88,6 +103,26 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
     HomePageContent: normalizeValue(defaultValues.HomePageContent),
     general_setting: {
       docs_link: normalizeValue(defaultValues.general_setting?.docs_link),
+      top_notice_enabled:
+        defaultValues.general_setting?.top_notice_enabled === true,
+      top_notice_text: normalizeValue(
+        defaultValues.general_setting?.top_notice_text
+      ),
+      top_notice_image: normalizeValue(
+        defaultValues.general_setting?.top_notice_image
+      ),
+      top_notice_qrcode: normalizeValue(
+        defaultValues.general_setting?.top_notice_qrcode
+      ),
+      top_notice_contact_text: normalizeValue(
+        defaultValues.general_setting?.top_notice_contact_text
+      ),
+      top_notice_dialog_title: normalizeValue(
+        defaultValues.general_setting?.top_notice_dialog_title
+      ),
+      top_notice_dialog_description: normalizeValue(
+        defaultValues.general_setting?.top_notice_dialog_description
+      ),
     },
     legal: {
       user_agreement: normalizeValue(defaultValues.legal?.user_agreement),
@@ -112,6 +147,17 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
     HomePageContent: z.string().optional(),
     general_setting: z.object({
       docs_link: z.string(),
+      top_notice_enabled: z.boolean(),
+      top_notice_text: z.string(),
+      top_notice_image: z.string().refine(isValidImageAddress, {
+        error: () => t('Enter an absolute HTTP(S) URL or a site-relative path'),
+      }),
+      top_notice_qrcode: z.string().refine(isValidImageAddress, {
+        error: () => t('Enter an absolute HTTP(S) URL or a site-relative path'),
+      }),
+      top_notice_contact_text: z.string(),
+      top_notice_dialog_title: z.string(),
+      top_notice_dialog_description: z.string(),
     }),
     legal: z.object({
       user_agreement: z.string().optional(),
@@ -248,6 +294,150 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                     </FormControl>
                     <FormDescription>
                       {t('Link to your documentation site')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.top_notice_enabled'
+                render={({ field }) => (
+                  <SettingsSwitchField
+                    controlId={field.name}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    label={t('Top notice bar')}
+                    description={t(
+                      'Show a persistent notice bar above the header on public pages'
+                    )}
+                  />
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.top_notice_text'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Top notice text')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={t('Volume pricing is negotiable')}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Message shown in the bar. The bar stays hidden while this is empty.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.top_notice_image'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Top notice image URL')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={t('https://example.com/notice.png')}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Optional illustration shown before the message. Leave empty to use the built-in icon.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.top_notice_qrcode'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Support QR code URL')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={t('https://example.com/support-qr.png')}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Image shown when a visitor clicks the contact button in the top notice bar'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.top_notice_contact_text'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Contact button text')}</FormLabel>
+                    <FormControl>
+                      <Input placeholder={t('Contact support')} {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Label on the top notice bar button. Leave empty to use the default text.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.top_notice_dialog_title'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Support dialog title')}</FormLabel>
+                    <FormControl>
+                      <Input placeholder={t('Contact support')} {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Title shown in the support QR code dialog. Leave empty to use the default text.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.top_notice_dialog_description'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Support dialog description')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={t(
+                          'Scan the QR code to talk to us about volume pricing and custom plans.'
+                        )}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Subtitle shown in the support QR code dialog. Leave empty to use the default text.'
+                      )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

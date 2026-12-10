@@ -45,6 +45,16 @@ const SITE_SECTIONS = [
           TaskPublicAddress: settings.TaskPublicAddress,
           general_setting: {
             docs_link: settings['general_setting.docs_link'],
+            top_notice_enabled: settings['general_setting.top_notice_enabled'],
+            top_notice_text: settings['general_setting.top_notice_text'],
+            top_notice_image: settings['general_setting.top_notice_image'],
+            top_notice_qrcode: settings['general_setting.top_notice_qrcode'],
+            top_notice_contact_text:
+              settings['general_setting.top_notice_contact_text'],
+            top_notice_dialog_title:
+              settings['general_setting.top_notice_dialog_title'],
+            top_notice_dialog_description:
+              settings['general_setting.top_notice_dialog_description'],
           },
           legal: {
             user_agreement: settings['legal.user_agreement'],

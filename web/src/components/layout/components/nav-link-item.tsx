@@ -34,9 +34,27 @@ interface NavLinkItemProps {
 export function NavLinkItem({ link, className }: NavLinkItemProps) {
   const linkClassName = cn(
     'text-muted-foreground hover:text-foreground transition-colors',
-    link.disabled && 'pointer-events-none opacity-50',
+    link.disabled && 'cursor-default text-muted-foreground/80',
     className
   )
+
+  if (link.disabled) {
+    return (
+      <button
+        type='button'
+        aria-disabled='true'
+        onClick={(event) => event.preventDefault()}
+        className={cn('inline-flex items-center select-none', linkClassName)}
+      >
+        <span>{link.title}</span>
+        {link.badge && (
+          <span className='-mt-2 ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+            {link.badge}
+          </span>
+        )}
+      </button>
+    )
+  }
 
   if (link.external) {
     return (
@@ -45,7 +63,6 @@ export function NavLinkItem({ link, className }: NavLinkItemProps) {
         target='_blank'
         rel='noopener noreferrer'
         className={linkClassName}
-        aria-disabled={link.disabled}
       >
         {link.title}
       </a>
@@ -53,7 +70,7 @@ export function NavLinkItem({ link, className }: NavLinkItemProps) {
   }
 
   return (
-    <Link to={link.href} className={linkClassName} disabled={link.disabled}>
+    <Link to={link.href} className={linkClassName}>
       {link.title}
     </Link>
   )
@@ -76,9 +93,9 @@ export function NavLinkList({
 }: NavLinkListProps) {
   return (
     <>
-      {links.map((link, index) => (
+      {links.map((link) => (
         <NavLinkItem
-          key={index}
+          key={`${link.title}:${link.href}`}
           link={link}
           className={cn(className, itemClassName)}
         />
