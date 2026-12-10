@@ -74,6 +74,10 @@ For commercial licensing, please contact support@quantumnous.com
     @apply min-h-11 rounded-xl;
   }
 
+  .account-entry-card input[data-slot='input'] {
+    @apply h-10 rounded-xl;
+  }
+
   .account-password-meter [role='meter'] {
     @apply mt-1 gap-1;
   }

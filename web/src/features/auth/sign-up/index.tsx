@@ -17,17 +17,33 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { buttonVariants } from '@/components/ui/button'
 import { useStatus } from '@/hooks/use-status'
+import { cn } from '@/lib/utils'
 
 import { AuthLayout } from '../auth-layout'
-import { TermsFooter } from '../components/terms-footer'
 import { SignUpForm } from './components/sign-up-form'
 
 export function SignUp() {
   const { t } = useTranslation()
   const { status } = useStatus()
+
+  const passwordRegisterEnabled =
+    (status?.password_register_enabled ??
+      status?.data?.password_register_enabled ??
+      true) !== false
+  const oauthRegisterEnabled =
+    status?.oauth_register_enabled ??
+    status?.data?.oauth_register_enabled ??
+    true
+  const registrationClosed =
+    Boolean(status?.self_use_mode_enabled) ||
+    status?.register_enabled === false ||
+    (!passwordRegisterEnabled && !oauthRegisterEnabled)
 
   return (
     <AuthLayout appearance='account'>
@@ -48,13 +64,32 @@ export function SignUp() {
           </p>
         </div>
 
-        <SignUpForm />
-
-        <TermsFooter
-          variant='sign-up'
-          status={status}
-          className='text-center'
-        />
+        {registrationClosed ? (
+          <div className='space-y-4'>
+            <Alert>
+              <AlertDescription className='space-y-1'>
+                <p className='text-foreground font-medium'>
+                  {t('New user registration is currently disabled.')}
+                </p>
+                <p>
+                  {t('Please contact an administrator or return to sign in.')}
+                </p>
+              </AlertDescription>
+            </Alert>
+            <Link
+              to='/sign-in'
+              className={cn(
+                buttonVariants({ variant: 'default' }),
+                'h-11 w-full justify-center gap-2 rounded-xl'
+              )}
+            >
+              <ArrowLeft className='size-4' aria-hidden='true' />
+              {t('Back to login')}
+            </Link>
+          </div>
+        ) : (
+          <SignUpForm />
+        )}
       </div>
     </AuthLayout>
   )

@@ -17,17 +17,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+
+import { useStatus } from '@/hooks/use-status'
 
 import { AuthLayout } from '../auth-layout'
 import { ForgotPasswordForm } from './components/forgot-password-form'
 
 export function ForgotPassword() {
   const { t } = useTranslation()
+  const { status } = useStatus()
+  const canRegister =
+    !status?.self_use_mode_enabled && status?.register_enabled !== false
+
   return (
     <AuthLayout appearance='account'>
       <div className='w-full space-y-8'>
-        <div className='space-y-3'>
+        <div className='space-y-2'>
           <h2 className='text-3xl font-semibold tracking-tight'>
             {t('Forgot password')}
           </h2>
@@ -36,19 +43,29 @@ export function ForgotPassword() {
               'Enter your registered email and we will send you a link to reset your password.'
             )}
           </p>
-          <p className='text-muted-foreground text-left text-sm sm:text-base'>
-            {t("Don't have an account?")}{' '}
+          <div className='text-muted-foreground flex flex-wrap items-center justify-between gap-2 pt-1 text-sm'>
             <Link
-              to='/sign-up'
-              className='hover:text-primary font-medium underline underline-offset-4'
+              to='/sign-in'
+              className='hover:text-primary inline-flex items-center gap-1.5 font-medium underline underline-offset-4'
             >
-              {t('Sign up')}
+              <ArrowLeft className='size-3.5' aria-hidden='true' />
+              {t('Back to login')}
             </Link>
-            .
-          </p>
+            {canRegister && (
+              <span>
+                {t("Don't have an account?")}{' '}
+                <Link
+                  to='/sign-up'
+                  className='hover:text-primary font-medium underline underline-offset-4'
+                >
+                  {t('Sign up')}
+                </Link>
+              </span>
+            )}
+          </div>
         </div>
 
-        <ForgotPasswordForm className='space-y-0' />
+        <ForgotPasswordForm />
       </div>
     </AuthLayout>
   )

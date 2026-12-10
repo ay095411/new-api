@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 
+import { LanguageSwitcher } from '@/components/language-switcher'
+import { ThemeSwitch } from '@/components/theme-switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
@@ -58,6 +60,10 @@ export function AuthLayout({ children, appearance }: AuthLayoutProps) {
           <h1 className='text-xl font-medium'>{systemName}</h1>
         )}
       </Link>
+      <div className='bg-card/80 ring-border/70 absolute top-[calc(0.875rem+var(--top-notice-height,0px))] right-4 z-10 flex items-center gap-0.5 rounded-full p-1 shadow-xs ring-1 backdrop-blur-xs sm:top-[calc(1.75rem+var(--top-notice-height,0px))] sm:right-8'>
+        <LanguageSwitcher />
+        <ThemeSwitch />
+      </div>
       <div
         className={
           account

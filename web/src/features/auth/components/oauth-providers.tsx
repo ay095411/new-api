@@ -151,7 +151,7 @@ export function OAuthProviders({
           <span className='w-full border-t' />
         </div>
         <div className='relative flex justify-center text-xs uppercase'>
-          <span className='bg-background text-muted-foreground px-2'>
+          <span className='bg-card text-muted-foreground px-2'>
             {t('Or continue with')}
           </span>
         </div>
@@ -166,7 +166,7 @@ export function OAuthProviders({
               type='button'
               disabled={disabled || isLoading || extraDisabled}
               onClick={onClick}
-              className='h-11 w-full justify-center gap-2 rounded-lg'
+              className='h-11 w-full justify-center gap-2 rounded-xl'
             >
               {icon}
               {label}
