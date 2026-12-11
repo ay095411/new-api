@@ -76,6 +76,9 @@ func SetRelayRouter(router *gin.Engine) {
 		// Responses WebSocket route. Channel selection happens after the first
 		// response.create event; each event runs the ordinary request limiter.
 		relayV1Router.GET("/responses", controller.ResponsesWebSocket)
+		// 图片结果地址由供应商返回、没有 CORS 头，浏览器取不到字节；
+		// 这个出口让画布经网关回源拿图，才能存进本地并下载。
+		relayV1Router.GET("/images/fetch", controller.ImageFetch)
 	}
 	relayV1Router.Use(middleware.ModelRequestRateLimit())
 	{
