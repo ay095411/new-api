@@ -27,6 +27,27 @@ func TestWanEndpointsDistinguishImagesFromVideos(t *testing.T) {
 	}
 }
 
+// Nano Banana ships under several spellings and every one of them must reach
+// the image-generation endpoint, otherwise the model square and the canvas
+// picker both list it as a chat model.
+func TestNanoBananaIsAnImageGenerationModel(t *testing.T) {
+	for _, name := range []string{
+		"nano-banana-pro", "nano-banana-2.1", "nano-banana-3", "gemini-nano-banana-2.1",
+		"nano_banana_pro", "nano banana pro", "nanobanana-pro", "Nano-Banana-Pro",
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.True(t, common.IsImageGenerationModel(name))
+			endpoints := common.GetEndpointTypesByChannelType(constant.ChannelTypeOpenAI, name)
+			assert.Equal(t, constant.EndpointTypeImageGeneration, endpoints[0])
+		})
+	}
+	for _, name := range []string{"gpt-4o", "glm-5.4", "deepseek-v4.1-flash-1017"} {
+		t.Run(name, func(t *testing.T) {
+			assert.False(t, common.IsImageGenerationModel(name))
+		})
+	}
+}
+
 // /v1/models reports the DeepSeek Search and Fetch routing names with their
 // own endpoint on the channels that relay them; chat models report every
 // protocol DeepSeek serves.

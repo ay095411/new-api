@@ -16,7 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ENDPOINT_TYPES, MODALITIES, type ModalityFilterOption } from '../constants'
+import {
+  ENDPOINT_TYPES,
+  MODALITIES,
+  type ModalityFilterOption,
+} from '../constants'
 import type { PricingModel } from '../types'
 import { getConfiguredGroupRatio } from './model-helpers'
 import { withBasePricing } from './plugin-pricing'
@@ -102,7 +106,8 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     },
   },
   {
-    pattern: /kling|vidu|seedance|doubao|jimeng|hailuo|minimax|midjourney|mj|runway|luma/i,
+    pattern:
+      /kling|vidu|seedance|doubao|jimeng|hailuo|minimax|midjourney|mj|runway|luma/i,
     accent: {
       barClass: 'from-violet-500 via-fuchsia-500 to-purple-500',
       ringClass: 'hover:ring-violet-500/35',
@@ -113,7 +118,8 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
   {
     pattern: /xai|grok|meta|llama|mistral/i,
     accent: {
-      barClass: 'from-slate-600 via-slate-400 to-slate-600 dark:from-slate-300 dark:via-slate-400 dark:to-slate-300',
+      barClass:
+        'from-slate-600 via-slate-400 to-slate-600 dark:from-slate-300 dark:via-slate-400 dark:to-slate-300',
       ringClass: 'hover:ring-slate-500/35',
       dotClass: 'bg-slate-500',
       softBgClass: 'bg-slate-500/10 text-slate-700 dark:text-slate-300',
@@ -140,12 +146,21 @@ const CHAT_ENDPOINTS: ReadonlySet<string> = new Set([
   ENDPOINT_TYPES.GEMINI,
 ])
 
+/**
+ * Google's "Nano Banana" image family. It ships under several spellings and is
+ * chat-capable at the same time, so neither the endpoint list nor the anchored
+ * family regex below catches it; without this hint the model square files it
+ * under text.
+ */
+const NANO_BANANA_NAME = /nano[-_ ]?banana|nanobanana/i
+
 export function getModelSquareModality(model: PricingModel): ConcreteModality {
   const effective = withBasePricing(model)
   const endpoints = effective.supported_endpoint_types ?? []
   const outputModalities = effective.output_modalities ?? []
   const schema = effective.billing_usage_schema
-  const nameAndTags = `${effective.model_name} ${effective.tags ?? ''}`.toLowerCase()
+  const nameAndTags =
+    `${effective.model_name} ${effective.tags ?? ''}`.toLowerCase()
 
   if (
     endpoints.includes(ENDPOINT_TYPES.OPENAI_VIDEO) ||
@@ -160,8 +175,10 @@ export function getModelSquareModality(model: PricingModel): ConcreteModality {
 
   if (
     (endpoints.includes(ENDPOINT_TYPES.IMAGE_GENERATION) && !hasChatEndpoint) ||
-    (outputModalities.includes('image') && !outputModalities.includes('text')) ||
+    (outputModalities.includes('image') &&
+      !outputModalities.includes('text')) ||
     (schema && 'image_count' in schema) ||
+    NANO_BANANA_NAME.test(modelNameLower) ||
     /^(gpt-image|dall-e|imagen|flux|midjourney|mj-|recraft|ideogram|sdxl|stable-diffusion)/i.test(
       modelNameLower
     )
@@ -177,7 +194,10 @@ export function getModelSquareModality(model: PricingModel): ConcreteModality {
     return MODALITIES.EMBEDDING
   }
 
-  if (outputModalities.includes('audio') && !outputModalities.includes('text')) {
+  if (
+    outputModalities.includes('audio') &&
+    !outputModalities.includes('text')
+  ) {
     return MODALITIES.AUDIO
   }
 
@@ -199,7 +219,7 @@ export function getModelSquareModality(model: PricingModel): ConcreteModality {
 
   if (
     !hasChatEndpoint &&
-    /\b(dall-e|flux|midjourney|imagen|recraft|ideogram|sdxl|stable-diffusion)/i.test(
+    /\b(dall-e|flux|midjourney|imagen|recraft|ideogram|sdxl|stable-diffusion|nano-banana|nano_banana|nanobanana)/i.test(
       nameAndTags
     )
   ) {

@@ -122,6 +122,23 @@ describe('model square redesign', () => {
     expect(getModelSquareModality(embedModel)).toBe(MODALITIES.EMBEDDING)
     expect(getModelSquareModality(audioModel)).toBe(MODALITIES.AUDIO)
 
+    // Nano Banana is chat-capable, so only the name tells it apart from text.
+    for (const name of [
+      'nano-banana-pro',
+      'nano-banana-2.1',
+      'gemini-nano-banana-2.1',
+      'nano_banana_3',
+    ]) {
+      expect(
+        getModelSquareModality(
+          makeModel({
+            model_name: name,
+            supported_endpoint_types: ['image-generation', 'openai'],
+          })
+        )
+      ).toBe(MODALITIES.IMAGE)
+    }
+
     const catalog = [textModel, videoModel, imageModel, embedModel, audioModel]
     expect(filterByModality(catalog, MODALITIES.VIDEO)).toEqual([videoModel])
     expect(filterByModality(catalog, MODALITIES.ALL)).toHaveLength(5)
@@ -178,9 +195,7 @@ describe('model square redesign', () => {
       screen.getByText('2 groups available · showing best price')
     ).toBeVisible()
 
-    await user.click(
-      screen.getByRole('button', { name: /^Text & Chat\s*1$/ })
-    )
+    await user.click(screen.getByRole('button', { name: /^Text & Chat\s*1$/ }))
     expect(onModalityChange).toHaveBeenCalledWith(MODALITIES.TEXT)
   })
 
@@ -320,7 +335,9 @@ describe('model square redesign', () => {
     )
 
     expect(screen.getByText('Featured Spotlight')).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'flagship-model' })).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'flagship-model' })
+    ).toBeVisible()
     expect(
       screen.getByRole('heading', { name: 'companion-model' })
     ).toBeVisible()
