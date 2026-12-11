@@ -72,6 +72,7 @@ func GetStatus(c *gin.Context) {
 		"turnstile_check":               common.TurnstileCheckEnabled,
 		"turnstile_site_key":            common.TurnstileSiteKey,
 		"docs_link":                     operation_setting.GetGeneralSetting().DocsLink,
+		"canvas_link":                   operation_setting.GetGeneralSetting().CanvasLink,
 		"top_notice_enabled":            operation_setting.GetGeneralSetting().TopNoticeEnabled,
 		"top_notice_text":               operation_setting.GetGeneralSetting().TopNoticeText,
 		"top_notice_image":              operation_setting.GetGeneralSetting().TopNoticeImage,

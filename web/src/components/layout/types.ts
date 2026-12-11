@@ -34,6 +34,11 @@ type BaseNavItem = {
    * `useSidebarView`). Route-level guards still enforce access independently.
    */
   requiredRole?: number
+  /**
+   * Open the destination in a new tab. Used by entries that leave the SPA right
+   * away (the infinite canvas hand-off), so the site stays open behind them.
+   */
+  newTab?: boolean
 }
 
 /**
@@ -97,6 +102,8 @@ export type TopNavLink = {
   disabled?: boolean
   requiresAuth?: boolean
   external?: boolean
+  /** Render as a new-tab anchor even though `href` is an in-app route. */
+  newTab?: boolean
   badge?: string
 }
 

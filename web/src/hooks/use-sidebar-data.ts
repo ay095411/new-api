@@ -23,6 +23,7 @@ import {
   CreditCard,
   FileText,
   FlaskConical,
+  Frame,
   Key,
   LayoutDashboard,
   ListTodo,
@@ -41,6 +42,7 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarBadges, SidebarData } from '@/components/layout/types'
+import { useStatus } from '@/hooks/use-status'
 import { ROLE } from '@/lib/roles'
 
 /**
@@ -51,6 +53,11 @@ import { ROLE } from '@/lib/roles'
  */
 export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
+  const { status } = useStatus()
+  // The infinite canvas runs on its own site, so the entry only exists once the
+  // administrator configures its address.
+  const canvasLink =
+    typeof status?.canvas_link === 'string' ? status.canvas_link.trim() : ''
 
   return {
     navGroups: [
@@ -89,6 +96,18 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             url: '/keys',
             icon: Key,
           },
+          ...(canvasLink
+            ? [
+                {
+                  title: t('Infinite canvas'),
+                  url: '/canvas',
+                  icon: Frame,
+                  // The hand-off page leaves the SPA at once; keep this tab.
+                  newTab: true,
+                  badge: t('Beta'),
+                },
+              ]
+            : []),
           {
             title: t('Usage Logs'),
             url: '/usage-logs/common',

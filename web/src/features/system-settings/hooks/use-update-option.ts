@@ -48,6 +48,8 @@ const STATUS_RELATED_KEYS = new Set([
   'general_setting.top_notice_contact_text',
   'general_setting.top_notice_dialog_title',
   'general_setting.top_notice_dialog_description',
+  'general_setting.docs_link',
+  'general_setting.canvas_link',
   'oidc.display_name',
   'ServerAddress',
   'passkey.enabled',

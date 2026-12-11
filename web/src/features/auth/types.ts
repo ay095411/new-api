@@ -200,6 +200,13 @@ export interface SystemStatus {
   top_notice_dialog_title?: string
   /** Optional custom description for the support QR code dialog. */
   top_notice_dialog_description?: string
+  /** Documentation site address, used by the header and home page CTAs. */
+  docs_link?: string
+  /**
+   * Address of the self-hosted infinite canvas. Empty means the canvas feature
+   * is not deployed for this site, so no entry point is shown.
+   */
+  canvas_link?: string
   [key: string]: unknown
 }
 

@@ -354,7 +354,7 @@ export function PublicHeader(props: PublicHeaderProps) {
                     ? 'text-foreground'
                     : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
                 )
-                if (link.external) {
+                if (link.external || link.newTab) {
                   return (
                     <a
                       key={`${link.title}:${link.href}`}
@@ -369,6 +369,11 @@ export function PublicHeader(props: PublicHeaderProps) {
                       className={tabClassName}
                     >
                       {t(link.title)}
+                      {link.badge && (
+                        <span className='ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap align-middle text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                          {t(link.badge)}
+                        </span>
+                      )}
                     </a>
                   )
                 }
@@ -385,6 +390,11 @@ export function PublicHeader(props: PublicHeaderProps) {
                     className={tabClassName}
                   >
                     {t(link.title)}
+                    {link.badge && (
+                      <span className='ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap align-middle text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                        {t(link.badge)}
+                      </span>
+                    )}
                   </Link>
                 )
               })}
@@ -521,7 +531,7 @@ export function PublicHeader(props: PublicHeaderProps) {
                   <span className='min-w-0 truncate'>{t(link.title)}</span>
                 </>
               )
-              if (link.external) {
+              if (link.external || link.newTab) {
                 return (
                   <a
                     key={`${link.title}:${link.href}`}

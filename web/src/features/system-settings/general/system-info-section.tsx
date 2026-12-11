@@ -54,6 +54,15 @@ function isValidImageAddress(value: string): boolean {
   return /^https?:\/\/\S+$/i.test(value)
 }
 
+/**
+ * The canvas lives on its own site, so a relative path would resolve against
+ * the current site and point at the wrong place. Require an absolute URL.
+ */
+function isValidExternalAddress(value: string): boolean {
+  if (value === '') return true
+  return /^https?:\/\/\S+$/i.test(value)
+}
+
 const _systemInfoSchema = z.object({
   SystemName: z.string().min(1),
   ServerAddress: z.string().optional(),
@@ -64,6 +73,7 @@ const _systemInfoSchema = z.object({
   HomePageContent: z.string().optional(),
   general_setting: z.object({
     docs_link: z.string(),
+    canvas_link: z.string(),
     top_notice_enabled: z.boolean(),
     top_notice_text: z.string(),
     top_notice_image: z.string().refine(isValidImageAddress),
@@ -103,6 +113,7 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
     HomePageContent: normalizeValue(defaultValues.HomePageContent),
     general_setting: {
       docs_link: normalizeValue(defaultValues.general_setting?.docs_link),
+      canvas_link: normalizeValue(defaultValues.general_setting?.canvas_link),
       top_notice_enabled:
         defaultValues.general_setting?.top_notice_enabled === true,
       top_notice_text: normalizeValue(
@@ -147,6 +158,9 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
     HomePageContent: z.string().optional(),
     general_setting: z.object({
       docs_link: z.string(),
+      canvas_link: z.string().refine(isValidExternalAddress, {
+        error: () => t('Enter an absolute HTTP(S) URL'),
+      }),
       top_notice_enabled: z.boolean(),
       top_notice_text: z.string(),
       top_notice_image: z.string().refine(isValidImageAddress, {
@@ -176,7 +190,11 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
       onSubmit: async (_data, changedFields) => {
         for (const [key, value] of Object.entries(changedFields)) {
           let v = normalizeValue(value)
-          if (key === 'ServerAddress' || key === 'TaskPublicAddress') {
+          if (
+            key === 'ServerAddress' ||
+            key === 'TaskPublicAddress' ||
+            key === 'general_setting.canvas_link'
+          ) {
             v = v.replace(/\/+$/, '')
           }
           await updateOption.mutateAsync({
@@ -294,6 +312,28 @@ export function SystemInfoSection({ defaultValues }: SystemInfoSectionProps) {
                     </FormControl>
                     <FormDescription>
                       {t('Link to your documentation site')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name='general_setting.canvas_link'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Infinite canvas URL')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder={t('https://canvas.example.com')}
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'Address of the infinite canvas site. Leave empty to hide the entry point.'
+                      )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

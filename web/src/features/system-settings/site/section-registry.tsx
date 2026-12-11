@@ -45,6 +45,7 @@ const SITE_SECTIONS = [
           TaskPublicAddress: settings.TaskPublicAddress,
           general_setting: {
             docs_link: settings['general_setting.docs_link'],
+            canvas_link: settings['general_setting.canvas_link'],
             top_notice_enabled: settings['general_setting.top_notice_enabled'],
             top_notice_text: settings['general_setting.top_notice_text'],
             top_notice_image: settings['general_setting.top_notice_image'],

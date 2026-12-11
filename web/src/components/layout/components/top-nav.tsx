@@ -35,6 +35,15 @@ type TopNavProps = React.HTMLAttributes<HTMLElement> & {
   links: TopNavLink[]
 }
 
+/** 角标：与侧栏、公共顶栏保持同一套琥珀色胶囊样式。 */
+function NavLinkBadge({ children }: { children: React.ReactNode }) {
+  return (
+    <span className='-mt-2 ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+      {children}
+    </span>
+  )
+}
+
 /**
  * 顶部导航栏组件
  * 在大屏幕显示水平导航，在小屏幕显示下拉菜单
@@ -64,7 +73,15 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent side='bottom' align='start'>
             {normalizedLinks.map(
-              ({ title, href, isActive, disabled, external, badge }) => {
+              ({
+                title,
+                href,
+                isActive,
+                disabled,
+                external,
+                newTab,
+                badge,
+              }) => {
                 if (disabled) {
                   return (
                     <DropdownMenuItem
@@ -87,7 +104,7 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                   <DropdownMenuItem
                     key={`${title}-${href}`}
                     render={
-                      external ? (
+                      external || newTab ? (
                         <a
                           href={href}
                           target='_blank'
@@ -95,6 +112,7 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                           className={!isActive ? 'text-muted-foreground' : ''}
                         >
                           {title}
+                          {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
                         </a>
                       ) : (
                         <Link
@@ -102,6 +120,7 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                           className={!isActive ? 'text-muted-foreground' : ''}
                         >
                           {title}
+                          {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
                         </Link>
                       )
                     }
@@ -122,7 +141,7 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
         {...props}
       >
         {normalizedLinks.map(
-          ({ title, href, isActive, disabled, external, badge }) => {
+          ({ title, href, isActive, disabled, external, newTab, badge }) => {
             if (disabled) {
               return (
                 <button
@@ -141,16 +160,17 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                 </button>
               )
             }
-            if (external) {
+            if (external || newTab) {
               return (
                 <a
                   key={`${title}-${href}`}
                   href={href}
                   target='_blank'
                   rel='noopener noreferrer'
-                  className={`hover:text-primary text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
+                  className={`hover:text-primary inline-flex shrink-0 items-center text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
                 >
                   {title}
+                  {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
                 </a>
               )
             }
@@ -158,9 +178,10 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
               <Link
                 key={`${title}-${href}`}
                 to={href}
-                className={`hover:text-primary text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
+                className={`hover:text-primary inline-flex shrink-0 items-center text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
               >
                 {title}
+                {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
               </Link>
             )
           }

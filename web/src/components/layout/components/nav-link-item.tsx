@@ -56,7 +56,7 @@ export function NavLinkItem({ link, className }: NavLinkItemProps) {
     )
   }
 
-  if (link.external) {
+  if (link.external || link.newTab) {
     return (
       <a
         href={link.href}

@@ -29,6 +29,8 @@ export type TopNavLink = {
   disabled?: boolean
   requiresAuth?: boolean
   external?: boolean
+  /** Open in a new tab; used when the destination leaves the SPA immediately. */
+  newTab?: boolean
   badge?: string
 }
 
@@ -58,6 +60,9 @@ export function useTopNavLinks(): TopNavLink[] {
 
   // Documentation link (may be external)
   const docsLink: string | undefined = status?.docs_link as string | undefined
+  // Infinite canvas is only reachable when the site configures its address.
+  const canvasLink =
+    typeof status?.canvas_link === 'string' ? status.canvas_link.trim() : ''
 
   const isAuthed = !!auth?.user
 
@@ -80,13 +85,19 @@ export function useTopNavLinks(): TopNavLink[] {
     links.push({ title: t('Model Square'), href: '/pricing', requiresAuth })
   }
 
-  // Infinite Canvas (coming soon placeholder next to Model Square)
-  links.push({
-    title: t('Infinite Canvas'),
-    href: '#infinite-canvas',
-    disabled: true,
-    badge: t('Coming Soon'),
-  })
+  // Infinite canvas runs on its own site, so the entry only appears once the
+  // administrator configures its address.
+  if (canvasLink) {
+    links.push({
+      title: t('Infinite canvas'),
+      href: '/canvas',
+      requiresAuth: !isAuthed,
+      // The hand-off page forwards to the canvas site, so keep this tab on the
+      // current page instead of navigating it away.
+      newTab: true,
+      badge: t('Beta'),
+    })
+  }
 
   // Rankings
   const rankings = modules?.rankings

@@ -150,6 +150,7 @@ export type SiteSettings = {
   ServerAddress: string
   TaskPublicAddress: string
   'general_setting.docs_link': string
+  'general_setting.canvas_link': string
   'general_setting.top_notice_enabled': boolean
   'general_setting.top_notice_text': string
   'general_setting.top_notice_image': string

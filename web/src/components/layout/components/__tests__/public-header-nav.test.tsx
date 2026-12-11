@@ -53,6 +53,7 @@ function buildRouter(initialPath: string) {
     createRoute({ getParentRoute: () => rootRoute, path: '/pricing' }),
     createRoute({ getParentRoute: () => rootRoute, path: '/pricing/$modelId' }),
     createRoute({ getParentRoute: () => rootRoute, path: '/keys' }),
+    createRoute({ getParentRoute: () => rootRoute, path: '/canvas' }),
   ])
 
   return createRouter({
@@ -61,12 +62,13 @@ function buildRouter(initialPath: string) {
   })
 }
 
-async function renderHeaderAt(path: string) {
+async function renderHeaderAt(path: string, canvasLink = '') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   client.setQueryData(STATUS_QUERY_KEY, {
     docs_link: '',
+    canvas_link: canvasLink,
     HeaderNavModules: JSON.stringify({
       home: true,
       console: true,
@@ -142,23 +144,34 @@ test('the header sits below the notice bar footprint', async () => {
   )
 })
 
-test('shows Infinite Canvas with a Coming Soon badge next to Model Square and does not navigate on click', async () => {
-  const router = await renderHeaderAt('/')
+test('shows the infinite canvas entry next to Model Square once its address is configured', async () => {
+  const router = await renderHeaderAt('/', 'https://canvas.example.com')
   const user = userEvent.setup()
 
   const navTabs = screen.getByTestId('nav-tabs')
   const modelSquareTab = within(navTabs).getByRole('link', {
     name: 'Model Square',
   })
-  const infiniteCanvasItem = within(navTabs).getByRole('button', {
-    name: /Infinite Canvas/,
+  const canvasTab = within(navTabs).getByRole('link', {
+    name: /Infinite canvas/i,
   })
 
-  expect(modelSquareTab.nextElementSibling).toBe(infiniteCanvasItem)
-  expect(infiniteCanvasItem).toHaveAttribute('aria-disabled', 'true')
-  expect(within(infiniteCanvasItem).getByText('Coming Soon')).toBeVisible()
+  expect(modelSquareTab.nextElementSibling).toBe(canvasTab)
+  expect(canvasTab).toHaveAttribute('href', '/canvas')
+  // The hand-off page leaves the SPA immediately, so it opens in its own tab.
+  expect(canvasTab).toHaveAttribute('target', '_blank')
+  expect(canvasTab).toHaveAttribute('rel', 'noopener noreferrer')
 
-  await user.click(infiniteCanvasItem)
+  // A visitor who is not signed in gets the sign-in prompt instead of the page.
+  await user.click(canvasTab)
   expect(router.state.location.pathname).toBe('/')
-  expect(activeTabNames()).toEqual(['Home'])
+})
+
+test('hides the infinite canvas entry while its address is not configured', async () => {
+  await renderHeaderAt('/')
+
+  const navTabs = screen.getByTestId('nav-tabs')
+  expect(
+    within(navTabs).queryByRole('link', { name: /Infinite canvas/i })
+  ).toBeNull()
 })

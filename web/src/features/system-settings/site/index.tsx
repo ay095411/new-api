@@ -34,6 +34,7 @@ const defaultSiteSettings: SiteSettings = {
   ServerAddress: '',
   TaskPublicAddress: '',
   'general_setting.docs_link': '',
+  'general_setting.canvas_link': '',
   'general_setting.top_notice_enabled': true,
   'general_setting.top_notice_text': '量大可谈',
   'general_setting.top_notice_image': '',
