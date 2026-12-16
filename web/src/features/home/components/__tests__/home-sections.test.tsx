@@ -96,29 +96,30 @@ afterEach(() => {
 })
 
 describe('home sections', () => {
-  it('shows Playground launch on FeaturedModels only for authenticated visitors', async () => {
-    const user = userEvent.setup()
-    const { rerender } = render(
+  it('renders FeaturedModels in a 4-column grid with only model name and 24h status', () => {
+    render(
       <QueryClientProvider client={queryClient}>
-        <FeaturedModels isAuthenticated={false} />
+        <FeaturedModels />
       </QueryClientProvider>
     )
 
     expect(
+      screen.getByRole('heading', { name: 'gpt-4o' })
+    ).toBeVisible()
+    expect(
+      screen.getByLabelText('Performance metrics for the last 24 hours')
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('group', { name: 'Pricing' })
+    ).not.toBeInTheDocument()
+    expect(
       screen.queryByRole('button', { name: 'Try in Playground' })
     ).not.toBeInTheDocument()
 
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <FeaturedModels isAuthenticated />
-      </QueryClientProvider>
-    )
-
-    await user.click(screen.getByRole('button', { name: 'Try in Playground' }))
-    expect(mocks.navigate).toHaveBeenCalledWith({
-      to: '/playground',
-      search: { model: 'gpt-4o' },
-    })
+    const grid = screen
+      .getByRole('heading', { name: 'gpt-4o' })
+      .closest('[data-slot="card"]')?.parentElement
+    expect(grid).toHaveClass('xl:grid-cols-4')
   })
 
   it('switches Quickstart code samples including Anthropic and shows Playground CTA when authenticated', async () => {

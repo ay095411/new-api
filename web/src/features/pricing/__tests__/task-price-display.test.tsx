@@ -193,8 +193,10 @@ it('shows nested task conditions and prices in detail and group tables without a
     screen.getAllByText(/resolution: 768P · Outside these times:/).length
   ).toBeGreaterThan(0)
   expect(screen.getByText('0.072 – 0.15/s')).toBeVisible()
-  expect(screen.getByText('$0.072 / s')).toBeVisible()
-  expect(screen.getByText('$0.15 / s')).toBeVisible()
+  expect(screen.getByText('$0.072').parentElement).toHaveTextContent(
+    '$0.072 / s'
+  )
+  expect(screen.getByText('$0.15').parentElement).toHaveTextContent('$0.15 / s')
   expect(screen.getAllByText('$0.24').length).toBeGreaterThan(0)
   expect(screen.queryByText('Matched')).not.toBeInTheDocument()
 })

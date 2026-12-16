@@ -16,14 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { CheckmarkBadge02Icon, LinkSquare02Icon } from '@hugeicons/core-free-icons'
+import {
+  BulbIcon,
+  CheckmarkBadge02Icon,
+  LinkSquare02Icon,
+} from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Clock,
   Cpu,
   Film,
   Image as ImageIcon,
-  Info,
   Layers,
   Music,
   Play,
@@ -37,6 +40,11 @@ import { CopyButton } from '@/components/copy-button'
 import { StatusBadgeList } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@/components/ui/card'
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { getModelCardBadges, parseModelCardTags } from '@/lib/model-card-tags'
 import { cn } from '@/lib/utils'
@@ -123,9 +131,9 @@ type SpecPillItem = {
 }
 
 const PRICE_VALUE_CLASS =
-  'font-mono text-[12.5px] leading-tight font-semibold tabular-nums wrap-anywhere'
+  'font-mono text-[12px] leading-tight font-semibold tracking-tight whitespace-nowrap tabular-nums'
 const PRICE_UNIT_CLASS =
-  'text-muted-foreground text-[10.5px] font-normal whitespace-nowrap'
+  'text-muted-foreground text-[10px] font-normal whitespace-nowrap'
 const CHIP_CLASS =
   'bg-muted/60 text-muted-foreground inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] leading-4'
 const SPEC_PILL_CLASS =
@@ -180,7 +188,7 @@ function ModelCardPriceStrip(props: {
         <div
           className='divide-border/45 grid min-w-full divide-x'
           style={{
-            gridTemplateColumns: `repeat(${props.cells.length}, minmax(4.5rem, 1fr))`,
+            gridTemplateColumns: `repeat(${props.cells.length}, minmax(max-content, 1fr))`,
             gridTemplateRows: 'auto auto',
           }}
         >
@@ -191,8 +199,8 @@ function ModelCardPriceStrip(props: {
             >
               <div
                 className={cn(
-                  'bg-muted/30 text-foreground/85 border-border/50 flex min-w-0 flex-wrap items-center gap-x-1 border-b px-2.5 py-1 text-[11px] leading-4 font-medium wrap-anywhere',
-                  isMultiColumn && 'justify-center text-center',
+                  'bg-muted/30 text-foreground/85 border-border/50 flex min-w-0 flex-wrap items-center gap-x-1 border-b py-1 text-[11px] leading-4 font-medium wrap-anywhere',
+                  isMultiColumn ? 'justify-center px-1.5 text-center' : 'px-2.5',
                   cell.isPaused &&
                     'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                 )}
@@ -209,8 +217,8 @@ function ModelCardPriceStrip(props: {
               </div>
               <div
                 className={cn(
-                  'flex min-w-0 flex-wrap content-center items-baseline gap-x-1 px-2.5 py-1.5',
-                  isMultiColumn && 'justify-center text-center',
+                  'flex min-w-0 items-baseline gap-x-0.5 py-1.5 whitespace-nowrap',
+                  isMultiColumn ? 'justify-center px-1.5 text-center' : 'px-2.5',
                   cell.isPaused && 'bg-amber-500/10'
                 )}
               >
@@ -532,36 +540,64 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     pausedSet,
     t,
   ])
-  // Task pricing without per-resolution expression tiers still exposes the
-  // configured resolutions as price columns when the model has one unit price.
+  // Models without per-resolution expression tiers still expose configured
+  // resolutions as price columns when they have a single unit/request price
+  // or explicit per-resolution price overrides.
   const resolutionStripRows: MatrixTierCell[] = useMemo(() => {
     if (resolutionTiers || taskMatrixRows.length > 0) return []
-    if (!dynamicSummary?.isTaskUsage || card.resolutions.length === 0) return []
-    if (dynamicSummary.primaryEntries.length !== 1) return []
-    const entry = dynamicSummary.primaryEntries[0]
-    const unitLabelKey = getDynamicPriceUnitLabelKey(entry)
-    const unitLabel = taskUsageUnitLabel(
-      entry,
-      i18n.language,
-      unitLabelKey ? t(unitLabelKey) : tokenUnitLabel
-    )
-    return card.resolutions.map((resolution, index) => {
-      const key = resolution.toLowerCase()
-      const unitPrice = resolutionOverrides.get(key) ?? entry.value
-      return {
-        key: `resolution-${index}-${key}`,
-        label: resolution,
-        price: formatTaskUsageUnitPrice(unitPrice, dynamicPriceOptions),
-        unit: unitLabel,
-        isFree: unitPrice === 0,
-        isPaused: pausedSet.has(key),
-        hasResolution: true,
+    if (card.resolutions.length === 0) return []
+
+    let fallbackPrice: number | undefined
+    let unitLabel = ''
+
+    if (dynamicSummary?.primaryEntries.length === 1) {
+      const entry = dynamicSummary.primaryEntries[0]
+      if (
+        dynamicSummary.isTaskUsage ||
+        entry.unit === 'request' ||
+        entry.unit === 'image'
+      ) {
+        const unitLabelKey = getDynamicPriceUnitLabelKey(entry)
+        unitLabel = taskUsageUnitLabel(
+          entry,
+          i18n.language,
+          unitLabelKey ? t(unitLabelKey) : tokenUnitLabel
+        )
+        fallbackPrice = entry.value
       }
+    } else if (!dynamicSummary && !isUnconfiguredTaskUsage && !isTokenBased) {
+      unitLabel = t('request')
+      fallbackPrice = model.model_price ?? 0
+    }
+
+    if (fallbackPrice === undefined) {
+      if (resolutionOverrides.size === 0) return []
+      unitLabel = t('request')
+    }
+
+    return card.resolutions.flatMap((resolution, index) => {
+      const key = resolution.toLowerCase()
+      const unitPrice = resolutionOverrides.get(key) ?? fallbackPrice
+      if (unitPrice === undefined) return []
+      return [
+        {
+          key: `resolution-${index}-${key}`,
+          label: resolution,
+          price: formatTaskUsageUnitPrice(unitPrice, dynamicPriceOptions),
+          unit: unitLabel,
+          isFree: unitPrice === 0,
+          isPaused: pausedSet.has(key),
+          hasResolution: true,
+        },
+      ]
     })
   }, [
     resolutionTiers,
     taskMatrixRows.length,
     dynamicSummary,
+    isUnconfiguredTaskUsage,
+    isTokenBased,
+    model.model_price,
     card.resolutions,
     resolutionOverrides,
     pausedSet,
@@ -596,7 +632,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   ].map((row) => ({
     key: row.key,
     label: row.label,
-    priceValue: row.unit ? `${row.price} / ${row.unit}` : row.price,
+    priceValue: row.price,
+    priceUnit: row.unit || undefined,
     isFree: row.isFree,
     isPaused: row.isPaused,
   }))
@@ -695,7 +732,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           text: t('Token or per-call pricing'),
         })
       }
-      if (cardExamplePrice) {
+      if (!preferTierStrip && cardExamplePrice) {
         priceNotes.push({
           key: 'example-price',
           text: `${cardExamplePrice.label} ≈ ${cardExamplePrice.formatted}`,
@@ -733,42 +770,52 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       </div>
     )
   } else if (isTokenBased) {
-    const prices: { type: PriceType; label: string }[] = [
-      { type: 'input', label: t('Input') },
-      { type: 'output', label: t('Output') },
-      ...(model.cache_ratio != null
-        ? [{ type: 'cache' as const, label: t('Cached') }]
-        : []),
-    ]
+    if (preferTierStrip) {
+      pricingContent = (
+        <ModelCardPriceStrip caption={modeCaption} cells={tierCells} />
+      )
+    } else {
+      const prices: { type: PriceType; label: string }[] = [
+        { type: 'input', label: t('Input') },
+        { type: 'output', label: t('Output') },
+        ...(model.cache_ratio != null
+          ? [{ type: 'cache' as const, label: t('Cached') }]
+          : []),
+      ]
+      pricingContent = (
+        <ModelCardPriceStrip
+          caption={modeCaption}
+          cells={prices.map((price) => {
+            const formatted = formatPrice(
+              model,
+              price.type,
+              tokenUnit,
+              showRechargePrice,
+              priceRate,
+              usdExchangeRate,
+              props.selectedGroup
+            )
+            const showCacheDiscount =
+              price.type === 'cache' && cacheDiscountPct != null
+            return {
+              key: price.type,
+              label: price.label,
+              spec: showCacheDiscount ? (
+                <span className='rounded bg-emerald-500/12 px-1 py-0.5 font-mono text-[10px] leading-none font-medium text-emerald-600 dark:text-emerald-400'>
+                  -{cacheDiscountPct}%
+                </span>
+              ) : undefined,
+              priceValue: formatted,
+              priceUnit: tokenUnitLabel,
+              isFree: isFreeFormattedPrice(formatted),
+            }
+          })}
+        />
+      )
+    }
+  } else if (preferTierStrip) {
     pricingContent = (
-      <ModelCardPriceStrip
-        caption={modeCaption}
-        cells={prices.map((price) => {
-          const formatted = formatPrice(
-            model,
-            price.type,
-            tokenUnit,
-            showRechargePrice,
-            priceRate,
-            usdExchangeRate,
-            props.selectedGroup
-          )
-          const showCacheDiscount =
-            price.type === 'cache' && cacheDiscountPct != null
-          return {
-            key: price.type,
-            label: price.label,
-            spec: showCacheDiscount ? (
-              <span className='rounded bg-emerald-500/12 px-1 py-0.5 font-mono text-[10px] leading-none font-medium text-emerald-600 dark:text-emerald-400'>
-                -{cacheDiscountPct}%
-              </span>
-            ) : undefined,
-            priceValue: formatted,
-            priceUnit: tokenUnitLabel,
-            isFree: isFreeFormattedPrice(formatted),
-          }
-        })}
-      />
+      <ModelCardPriceStrip caption={modeCaption} cells={tierCells} />
     )
   } else {
     const formatted = formatRequestPrice(
@@ -823,6 +870,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     </div>
   ) : null
   if (
+    !preferTierStrip &&
     !dynamicSummary?.isTaskUsage &&
     !dynamicSummary?.providerCount &&
     tierCells.length > 0
@@ -887,7 +935,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
               </div>
             )}
             <h3
-              className='line-clamp-2 min-w-0 font-mono text-[15px] leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]'
+              className='min-w-0 truncate font-mono text-[15px] leading-snug font-semibold tracking-tight'
               title={props.model.model_name}
             >
               {props.model.model_name}
@@ -1055,26 +1103,56 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         </div>
 
         {(card.cardNotice || priceNotes.length > 0) && (
-          <div className='border-border/70 bg-muted/25 text-muted-foreground flex items-start gap-2 rounded-sm border px-2.5 py-2 text-[11.5px] leading-4'>
-            <Info
-              aria-hidden
-              className='mt-0.5 size-3.5 shrink-0 text-blue-500'
-            />
-            <div className='min-w-0 flex-1 space-y-0.5'>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <div
+                  className={cn(
+                    'border-border/70 bg-muted/25 text-muted-foreground flex cursor-help gap-2 rounded-sm border px-2.5 py-2 text-[11.5px] leading-4',
+                    card.cardNotice && priceNotes.length > 0
+                      ? 'items-start'
+                      : 'items-center'
+                  )}
+                />
+              }
+            >
+              <HugeiconsIcon
+                icon={BulbIcon}
+                strokeWidth={1.85}
+                aria-hidden='true'
+                className={cn(
+                  'size-3.5 shrink-0 text-amber-500 dark:text-amber-400',
+                  card.cardNotice && priceNotes.length > 0 && 'mt-0.5'
+                )}
+              />
+              <div className='min-w-0 flex-1 space-y-0.5'>
+                {card.cardNotice && (
+                  <p className='truncate'>{card.cardNotice}</p>
+                )}
+                {priceNotes.length > 0 && (
+                  <p className='truncate text-[11px] opacity-85'>
+                    {priceNotes.map((note) => note.text).join(' · ')}
+                  </p>
+                )}
+              </div>
+            </TooltipTrigger>
+            <TooltipContent className='max-w-sm flex-col items-start gap-1 text-left'>
               {card.cardNotice && (
-                <p className='line-clamp-2 break-words'>{card.cardNotice}</p>
+                <p className='break-words whitespace-pre-wrap'>
+                  {card.cardNotice}
+                </p>
               )}
               {priceNotes.length > 0 && (
-                <p className='text-[11px] opacity-85'>
+                <p className='break-words opacity-85'>
                   {priceNotes.map((note) => note.text).join(' · ')}
                 </p>
               )}
-            </div>
-          </div>
+            </TooltipContent>
+          </Tooltip>
         )}
 
         {(groups.length > 0 || endpoints.length > 0) && (
-          <div className='flex min-w-0 flex-wrap items-center gap-1.5'>
+          <div className='mt-auto flex min-w-0 flex-wrap items-center gap-1.5 pt-0.5'>
             {groups.length > 0 && (
               <span className={CHIP_CLASS} title={groups.join(', ')}>
                 <span className='shrink-0 opacity-70'>{t('Groups')}</span>

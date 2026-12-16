@@ -30,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJSONStorage } from 'zustand/middleware'
 
 import { api } from '@/lib/api'
+import { formatModelCardTags } from '@/lib/model-card-tags'
 import {
   DEFAULT_CURRENCY_CONFIG,
   useSystemConfigStore,
@@ -671,6 +672,95 @@ describe('model cards', () => {
     expect(screen.getByText(/480p · 5s ≈/)).toBeVisible()
   })
 
+  it('hides the example price note when per-resolution tier prices are already shown on the card', () => {
+    render(
+      <ModelCard
+        model={pricingModel({
+          tags: formatModelCardTags({
+            tags: [],
+            duration: '4~15s',
+            images: '9',
+            audios: '3',
+            videos: '0',
+            resolutions: ['768p', '1080p'],
+            badges: [],
+            cornerBadge: '推荐',
+            cardNotice: '传音频时至少 1 张图',
+            priceNoteLeft: '按秒计费',
+            priceNoteCenter: '不同时长计价',
+            priceNoteRight: '参考视频免费',
+          }),
+          billing_mode: 'tiered_expr',
+          billing_expr:
+            'u("resolution") == "1080p" ? tier("1080p", u("seconds") * 0.06) : tier("768p", u("seconds") * 0.04)',
+          billing_usage_schema: {
+            resolution: { enum: ['768p', '1080p'] },
+            seconds: { type: 'number', unit: 'second' },
+          },
+          billing_usage_examples: [
+            { label: '5s · 768p', facts: { seconds: 5, resolution: '768p' } },
+          ],
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    expect(screen.getByText('1080p').parentElement).toHaveTextContent(
+      '$0.06 / s'
+    )
+    expect(screen.getByText('$0.06')).toHaveClass(
+      'text-[12px]',
+      'whitespace-nowrap'
+    )
+    expect(screen.getByText('$0.06').parentElement).toHaveClass(
+      'whitespace-nowrap'
+    )
+    expect(screen.getByText('$0.06').nextElementSibling).toHaveClass(
+      'text-[10px]',
+      'font-normal'
+    )
+    expect(screen.getByText('768p').parentElement).toHaveTextContent(
+      '$0.04 / s'
+    )
+    expect(screen.getByText('传音频时至少 1 张图')).toBeVisible()
+    expect(screen.queryByText(/5s · 768p ≈/)).not.toBeInTheDocument()
+  })
+
+  it('truncates card notice to a single line and reveals full text on hover', async () => {
+    const user = userEvent.setup()
+    const longNotice =
+      '2-16秒，可过人脸，支持自定义音频与多图参考，超长提示文本默认单行省略'
+    render(
+      <ModelCard
+        model={pricingModel({
+          tags: formatModelCardTags({
+            tags: [],
+            duration: '2~16',
+            images: '10',
+            audios: '3',
+            videos: '0',
+            resolutions: ['480p', '720p'],
+            badges: [],
+            cardNotice: longNotice,
+          }),
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    const noticeText = screen.getByText(longNotice)
+    expect(noticeText).toHaveClass('truncate')
+    expect(noticeText).not.toHaveClass('line-clamp-2')
+
+    await user.hover(noticeText)
+    await waitFor(() => {
+      const tooltips = screen.getAllByText(longNotice)
+      expect(
+        tooltips.some(
+          (node) => node.closest('[data-slot="tooltip-content"]') !== null
+        )
+      ).toBe(true)
+    })
+  })
+
   it('renders compact spec pills, custom-colored tags, and context specs across all model types', () => {
     const tags =
       '满血,不卡人脸,720P,@mc1:5-30s~30~3~0~720P~Official~purple+green+#3b82f6'
@@ -737,7 +827,9 @@ describe('model cards', () => {
     expect(screen.getByText('Short notice')).toBeVisible()
     expect(screen.getByText('Left')).toBeVisible()
     expect(screen.getByText('Middle')).toBeVisible()
-    expect(screen.getByText('$0.32')).not.toHaveClass('text-emerald-600')
+    for (const amount of screen.getAllByText('$0.32')) {
+      expect(amount).not.toHaveClass('text-emerald-600')
+    }
     expect(screen.getByText('Paused')).toBeVisible()
     expect(screen.getAllByText(/Left|Middle/)[0].parentElement).toHaveClass(
       'text-[11px]'
@@ -815,6 +907,65 @@ describe('model cards', () => {
     )
     expect(within(pricing).getByText('4k')).toHaveTextContent('Paused')
     expect(pricing).not.toHaveTextContent('视频生成单价')
+  })
+
+  it('shows configured resolution prices on dynamic per-call and fixed per-request image models', () => {
+    const tags = formatModelCardTags({
+      tags: [],
+      duration: '',
+      images: '',
+      audios: '',
+      videos: '',
+      resolutions: ['1k', '2k', '4k'],
+      badges: [],
+      priceNoteLeft: '按次计费',
+      priceNoteCenter: '价格统一',
+      resolutionPrices: '1k=0.02,2k=0.04,4k=0.08',
+    })
+    const { rerender } = render(
+      <ModelCard
+        model={pricingModel({
+          model_name: 'gpt-image-2',
+          tags,
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("request", fixed(0.02))',
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    const pricing = screen.getByRole('group', { name: 'Pricing' })
+    expect(within(pricing).getByText('1k').parentElement).toHaveTextContent(
+      '$0.02 / request'
+    )
+    expect(within(pricing).getByText('2k').parentElement).toHaveTextContent(
+      '$0.04 / request'
+    )
+    expect(within(pricing).getByText('4k').parentElement).toHaveTextContent(
+      '$0.08 / request'
+    )
+    expect(within(pricing).getByText('按次计费')).toBeVisible()
+    expect(within(pricing).getByText('价格统一')).toBeVisible()
+
+    rerender(
+      <ModelCard
+        model={pricingModel({
+          model_name: 'fixed-image-model',
+          quota_type: 1,
+          model_price: 0.02,
+          tags,
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    expect(within(pricing).getByText('1k').parentElement).toHaveTextContent(
+      '$0.02 / request'
+    )
+    expect(within(pricing).getByText('2k').parentElement).toHaveTextContent(
+      '$0.04 / request'
+    )
+    expect(within(pricing).getByText('4k').parentElement).toHaveTextContent(
+      '$0.08 / request'
+    )
   })
 
   it('expands a uniform seconds price across all schema resolutions when no filter is set', () => {

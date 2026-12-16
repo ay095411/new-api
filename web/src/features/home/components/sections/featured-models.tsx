@@ -16,17 +16,25 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { LinkSquare02Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import { useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { CopyButton } from '@/components/copy-button'
+import { Button } from '@/components/ui/button'
+import { Card, CardFooter, CardHeader } from '@/components/ui/card'
 import { getPerfMetricsSummary } from '@/features/performance-metrics/api'
-import { ModelCard } from '@/features/pricing/components'
-import type { ModelPerfBadgeData } from '@/features/pricing/components/model-perf-badge'
-import { DEFAULT_TOKEN_UNIT } from '@/features/pricing/constants'
+import {
+  ModelPerfBadge,
+  type ModelPerfBadgeData,
+} from '@/features/pricing/components/model-perf-badge'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
+import { getVendorAccent } from '@/features/pricing/lib/catalog-insights'
+import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { usePricingModuleAccess } from '../../hooks'
@@ -34,16 +42,11 @@ import { pickFeaturedModels } from '../../lib/featured-models'
 
 const FEATURED_LIMIT = 4
 
-export interface FeaturedModelsProps {
-  isAuthenticated?: boolean
-}
-
-export function FeaturedModels(props: FeaturedModelsProps) {
+export function FeaturedModels() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { dataAvailable } = usePricingModuleAccess()
-  const { models, modelOrder, priceRate, usdExchangeRate } =
-    usePricingData(dataAvailable)
+  const { models, modelOrder } = usePricingData(dataAvailable)
 
   const featured = useMemo(
     () => pickFeaturedModels(models, modelOrder, FEATURED_LIMIT),
@@ -97,14 +100,6 @@ export function FeaturedModels(props: FeaturedModelsProps) {
     [navigate]
   )
 
-  const handleTryModel = useCallback(
-    (modelName: string) => {
-      if (!modelName) return
-      navigate({ to: '/playground', search: { model: modelName } })
-    },
-    [navigate]
-  )
-
   if (!dataAvailable || featured.length === 0) return null
 
   return (
@@ -130,18 +125,72 @@ export function FeaturedModels(props: FeaturedModelsProps) {
         </div>
 
         <div className='grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4'>
-          {featured.map((model) => (
-            <ModelCard
-              key={model.id ?? model.model_name}
-              model={model}
-              tokenUnit={DEFAULT_TOKEN_UNIT}
-              priceRate={priceRate}
-              usdExchangeRate={usdExchangeRate}
-              perf={perfMap.get(model.model_name)}
-              onClick={handleModelClick}
-              onTryModel={props.isAuthenticated ? handleTryModel : undefined}
-            />
-          ))}
+          {featured.map((model) => {
+            const accent = getVendorAccent(model.vendor_name, model.model_name)
+            const iconKey = model.icon || model.vendor_icon
+            const modelIcon = iconKey ? getLobeIcon(iconKey, 16) : null
+            return (
+              <Card
+                key={model.id ?? model.model_name}
+                className='group/card relative h-full min-w-0 gap-3 overflow-hidden rounded-lg py-3.5 ring-1 ring-inset'
+                style={{
+                  borderColor: 'transparent',
+                  boxShadow: `0 0 12px -3px ${accent.glowColor}`,
+                  outline: `1px solid ${accent.outlineColor}`,
+                }}
+              >
+                <CardHeader className='flex flex-row items-center gap-2 pt-0.5'>
+                  {modelIcon && (
+                    <div
+                      className='border-border/70 bg-background/90 flex size-7 shrink-0 items-center justify-center rounded-md border shadow-2xs'
+                      title={model.vendor_name}
+                    >
+                      {modelIcon}
+                    </div>
+                  )}
+                  <h3
+                    className='min-w-0 flex-1 truncate font-mono text-[14.5px] leading-snug font-semibold tracking-tight'
+                    title={model.model_name}
+                  >
+                    {model.model_name}
+                  </h3>
+                  <div className='flex shrink-0 items-center gap-0.5'>
+                    <CopyButton
+                      value={model.model_name}
+                      tooltip={t('Copy model name')}
+                      className='text-muted-foreground hover:text-foreground size-6.5'
+                      iconClassName='size-3.5'
+                    />
+                    <Button
+                      type='button'
+                      variant='ghost'
+                      size='icon'
+                      className='text-muted-foreground hover:text-foreground size-6.5'
+                      title={t('View model details')}
+                      aria-label={t('View model details')}
+                      onClick={() => handleModelClick(model.model_name || '')}
+                    >
+                      <HugeiconsIcon
+                        icon={LinkSquare02Icon}
+                        strokeWidth={1.85}
+                        aria-hidden='true'
+                        className='size-3.5'
+                      />
+                    </Button>
+                  </div>
+                </CardHeader>
+
+                <CardFooter className='border-border/60 text-muted-foreground mt-auto items-stretch rounded-none border-t bg-transparent px-4 pt-2.5 pb-3.5'>
+                  <ModelPerfBadge
+                    perf={perfMap.get(model.model_name)}
+                    onDetailsClick={() =>
+                      handleModelClick(model.model_name || '')
+                    }
+                  />
+                </CardFooter>
+              </Card>
+            )
+          })}
         </div>
       </div>
     </section>

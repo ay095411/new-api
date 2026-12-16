@@ -139,7 +139,7 @@ export function Home() {
   return (
     <PublicLayout showMainContainer={false}>
       <Hero isAuthenticated={isAuthenticated} />
-      <FeaturedModels isAuthenticated={isAuthenticated} />
+      <FeaturedModels />
       <Features />
       <HowItWorks isAuthenticated={isAuthenticated} />
       <CTA isAuthenticated={isAuthenticated} />
