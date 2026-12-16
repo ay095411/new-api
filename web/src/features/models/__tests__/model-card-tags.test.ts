@@ -48,6 +48,7 @@ it('round-trips spaces, delimiters and a regular tag that looks like card data',
     badges: ['人脸 | 增强;100%', 'HD +'],
     badgeColors: ['', ''],
     cornerBadge: '官方',
+    cornerBadgeColor: 'amber',
     pausedResolutions: ['768p'],
     priceNoteLeft: '参考视频',
     priceNoteCenter: '≤ 10s',
@@ -77,6 +78,25 @@ it('round-trips preset and custom hex tag colors without polluting tag labels', 
     duration: '5-30s',
     images: '30',
   })
+})
+
+it('round-trips preset and custom hex corner badge colors and omits them when badge text is blank', () => {
+  const withHex = formatModelCardTags({
+    ...parseModelCardTags(),
+    cornerBadge: '疯狂星期四',
+    cornerBadgeColor: '#ef4444',
+  })
+  expect(parseModelCardTags(withHex)).toMatchObject({
+    cornerBadge: '疯狂星期四',
+    cornerBadgeColor: '#ef4444',
+  })
+
+  const withoutBadge = formatModelCardTags({
+    ...parseModelCardTags(),
+    cornerBadge: '',
+    cornerBadgeColor: 'red',
+  })
+  expect(withoutBadge).toBe('')
 })
 
 it('clears blank specifications without adding a token to old models', () => {

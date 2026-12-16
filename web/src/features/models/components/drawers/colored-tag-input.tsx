@@ -47,10 +47,12 @@ export interface ColoredTagInputProps {
   disabled?: boolean
 }
 
-function TagColorSwatchPopover(props: {
+export function TagColorSwatchPopover(props: {
   tag: string
   color: string
   disabled?: boolean
+  triggerClassName?: string
+  iconClassName?: string
   onSelect: (color: string) => void
 }) {
   const { t } = useTranslation()
@@ -91,7 +93,8 @@ function TagColorSwatchPopover(props: {
             className={cn(
               'focus-visible:ring-ring inline-flex size-4 shrink-0 items-center justify-center rounded-full border transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:outline-none',
               !swatchHex &&
-                'border-border/80 bg-background/80 text-muted-foreground'
+                'border-border/80 bg-background/80 text-muted-foreground',
+              props.triggerClassName
             )}
             style={
               swatchHex
@@ -99,7 +102,12 @@ function TagColorSwatchPopover(props: {
                 : undefined
             }
           >
-            {!swatchHex && <Palette className='size-2.5' aria-hidden='true' />}
+            {!swatchHex && (
+              <Palette
+                className={cn('size-2.5', props.iconClassName)}
+                aria-hidden='true'
+              />
+            )}
           </button>
         }
       />

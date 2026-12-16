@@ -48,6 +48,7 @@ export const modelFormSchema = z
     badges: z.array(z.string()).default([]),
     badgeColors: z.array(z.string()).default([]),
     cornerBadge: z.string().default(''),
+    cornerBadgeColor: z.string().default(''),
     priceNoteLeft: z.string().default(''),
     priceNoteCenter: z.string().default(''),
     priceNoteRight: z.string().default(''),

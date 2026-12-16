@@ -33,6 +33,7 @@ import { Input } from '@/components/ui/input'
 import { parseResolutionPrices } from '@/features/pricing/lib/resolution-price'
 
 import type { ModelFormValues } from '../../lib/model-form'
+import { TagColorSwatchPopover } from './colored-tag-input'
 
 export function ModelCardSpecFields() {
   const { control } = useFormContext<ModelFormValues>()
@@ -123,13 +124,29 @@ export function ModelCardSpecFields() {
           render={({ field }) => (
             <FormItem>
               <FormLabel>{t('Corner badge')}</FormLabel>
-              <FormControl>
-                <Input
-                  {...field}
-                  value={field.value ?? ''}
-                  placeholder={t('e.g. Official relay')}
+              <div className='flex items-center gap-2'>
+                <FormControl>
+                  <Input
+                    {...field}
+                    value={field.value ?? ''}
+                    placeholder={t('e.g. Official relay')}
+                  />
+                </FormControl>
+                <FormField
+                  control={control}
+                  name='cornerBadgeColor'
+                  render={({ field: colorField }) => (
+                    <TagColorSwatchPopover
+                      tag={field.value?.trim() || t('Corner badge')}
+                      color={colorField.value ?? ''}
+                      disabled={field.disabled}
+                      triggerClassName='size-8 rounded-md hover:scale-100'
+                      iconClassName='size-3.5'
+                      onSelect={colorField.onChange}
+                    />
+                  )}
                 />
-              </FormControl>
+              </div>
               <FormDescription>
                 {t(
                   'Optional ribbon shown at the top-right corner of the card.'

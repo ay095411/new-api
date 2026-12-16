@@ -30,7 +30,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJSONStorage } from 'zustand/middleware'
 
 import { api } from '@/lib/api'
-import { formatModelCardTags } from '@/lib/model-card-tags'
+import {
+  formatModelCardTags,
+  parseModelCardTags,
+} from '@/lib/model-card-tags'
 import {
   DEFAULT_CURRENCY_CONFIG,
   useSystemConfigStore,
@@ -835,6 +838,26 @@ describe('model cards', () => {
       'text-[11px]'
     )
     expect(screen.queryByText('480p')).toBeNull()
+    rerender(
+      <ModelCard
+        model={{
+          ...model,
+          tags: formatModelCardTags({
+            ...parseModelCardTags(),
+            cornerBadge: '疯狂星期四',
+            cornerBadgeColor: '#ef4444',
+          }),
+        }}
+        onClick={vi.fn()}
+      />
+    )
+    expect(
+      screen.getByText('疯狂星期四').closest('[title="疯狂星期四"]')
+    ).toHaveStyle({
+      borderColor: 'rgba(239, 68, 68, 0.38)',
+      backgroundColor: 'rgba(239, 68, 68, 0.12)',
+      color: 'rgb(239, 68, 68)',
+    })
     rerender(<ModelCard model={{ ...model, tags: '' }} onClick={vi.fn()} />)
     expect(screen.queryByText(/Short notice|Verified|Paused|Middle/)).toBeNull()
     expect(screen.getByText('480p')).toBeVisible()

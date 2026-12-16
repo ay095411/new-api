@@ -76,6 +76,7 @@ export type ModelCardTags = {
   badges: string[]
   badgeColors: string[]
   cornerBadge: string
+  cornerBadgeColor: string
   pausedResolutions: string[]
   resolutionPrices: string
   priceNoteLeft: string
@@ -95,6 +96,7 @@ export type ModelCardTagsInput = {
   badges: string[]
   badgeColors?: string[]
   cornerBadge?: string
+  cornerBadgeColor?: string
   pausedResolutions?: string[]
   /** Card display overrides, not billing configuration. */
   resolutionPrices?: string
@@ -109,7 +111,7 @@ export type ModelCardTagsInput = {
 // conserve the model's varchar(255) budget.
 const PREFIX = '@mc1:'
 const BASE_FIELD_COUNT = 6
-const MAX_FIELD_COUNT = 15
+const MAX_FIELD_COUNT = 16
 
 export function normalizeModelTagColor(color = ''): string {
   const trimmed = color.trim().toLowerCase()
@@ -158,6 +160,33 @@ export function getModelTagPresentation(color = ''): {
       backgroundColor: `rgba(${r}, ${g}, ${b}, 0.12)`,
       color: normalized,
     },
+  }
+}
+
+const DEFAULT_CORNER_BADGE_CLASS =
+  'border-blue-200/80 bg-linear-to-r from-blue-50/95 via-sky-50/90 to-blue-100/80 text-blue-700 dark:border-blue-400/25 dark:from-blue-500/20 dark:via-sky-500/15 dark:to-blue-500/25 dark:text-blue-200'
+
+export function getCornerBadgePresentation(color = ''): {
+  className: string
+  iconClassName: string
+  style?: {
+    borderColor: string
+    backgroundColor: string
+    color: string
+  }
+} {
+  const normalized = normalizeModelTagColor(color)
+  if (!normalized) {
+    return {
+      className: DEFAULT_CORNER_BADGE_CLASS,
+      iconClassName: 'text-blue-600 dark:text-blue-300',
+    }
+  }
+  const tagPresentation = getModelTagPresentation(normalized)
+  return {
+    className: tagPresentation.className,
+    iconClassName: 'opacity-90',
+    style: tagPresentation.style,
   }
 }
 
@@ -233,6 +262,9 @@ function readSpecs(tag: string): ParsedSpecs | null {
       priceNoteRight: decodeURIComponent(fields[12] ?? ''),
       cardNotice: decodeURIComponent(fields[13] ?? ''),
       resolutionPrices: decodeURIComponent(fields[14] ?? ''),
+      cornerBadgeColor: normalizeModelTagColor(
+        decodeURIComponent(fields[15] ?? '')
+      ),
     }
   } catch {
     // An invalid escape is a legacy tag, never a reason to drop metadata.
@@ -278,6 +310,7 @@ export function parseModelCardTags(raw = ''): ModelCardTags {
       normalizeModelTagColor(specs?.badgeColors[index])
     ),
     cornerBadge: specs?.cornerBadge ?? '',
+    cornerBadgeColor: specs?.cornerBadgeColor ?? '',
     pausedResolutions: specs?.pausedResolutions ?? [],
     priceNoteLeft: specs?.priceNoteLeft ?? '',
     priceNoteCenter: specs?.priceNoteCenter ?? '',
@@ -357,6 +390,9 @@ export function formatModelCardTags(values: ModelCardTagsInput): string {
     encodeValue(values.priceNoteRight),
     encodeValue(values.cardNotice),
     encodeValue(values.resolutionPrices),
+    values.cornerBadge?.trim()
+      ? encodeColorToken(values.cornerBadgeColor ?? '')
+      : '',
   ]
 
   while (fields.length > BASE_FIELD_COUNT && !fields.at(-1)) {

@@ -46,7 +46,11 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { getLobeIcon } from '@/lib/lobe-icon'
-import { getModelCardBadges, parseModelCardTags } from '@/lib/model-card-tags'
+import {
+  getCornerBadgePresentation,
+  getModelCardBadges,
+  parseModelCardTags,
+} from '@/lib/model-card-tags'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -281,6 +285,10 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
   const coloredBadges = useMemo(
     () => getModelCardBadges(props.model.tags),
     [props.model.tags]
+  )
+  const cornerBadgePresentation = useMemo(
+    () => getCornerBadgePresentation(card.cornerBadgeColor),
+    [card.cornerBadgeColor]
   )
   const pausedSet = useMemo(
     () => new Set(card.pausedResolutions.map((item) => item.toLowerCase())),
@@ -905,14 +913,21 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
     >
       {card.cornerBadge && (
         <div
-          className='absolute top-0 right-0 z-10 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-bl-lg border-b border-l border-blue-200/80 bg-linear-to-r from-blue-50/95 via-sky-50/90 to-blue-100/80 px-2.5 py-1 text-[10.5px] leading-none font-semibold tracking-tight text-blue-700 backdrop-blur-xs dark:border-blue-400/25 dark:from-blue-500/20 dark:via-sky-500/15 dark:to-blue-500/25 dark:text-blue-200'
+          className={cn(
+            'absolute top-0 right-0 z-10 inline-flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-bl-lg border-b border-l px-2.5 py-1 text-[10.5px] leading-none font-semibold tracking-tight backdrop-blur-xs',
+            cornerBadgePresentation.className
+          )}
+          style={cornerBadgePresentation.style}
           title={card.cornerBadge}
         >
           <HugeiconsIcon
             icon={CheckmarkBadge02Icon}
             strokeWidth={2}
             aria-hidden='true'
-            className='size-3 shrink-0 text-blue-600 dark:text-blue-300'
+            className={cn(
+              'size-3 shrink-0',
+              cornerBadgePresentation.iconClassName
+            )}
           />
           <span className='min-w-0 truncate'>{card.cornerBadge}</span>
         </div>

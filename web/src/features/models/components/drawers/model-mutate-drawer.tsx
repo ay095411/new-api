@@ -475,6 +475,8 @@ export function ModelMutateDrawer(props: {
                                 badges: watchedValues.badges ?? [],
                                 badgeColors: watchedValues.badgeColors ?? [],
                                 cornerBadge: watchedValues.cornerBadge ?? '',
+                                cornerBadgeColor:
+                                  watchedValues.cornerBadgeColor ?? '',
                                 resolutionPrices:
                                   watchedValues.resolutionPrices ?? '',
                                 priceNoteLeft:

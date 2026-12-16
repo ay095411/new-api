@@ -68,7 +68,11 @@ import {
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
 import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { getLobeIcon } from '@/lib/lobe-icon'
-import { getModelCardBadges, parseModelCardTags } from '@/lib/model-card-tags'
+import {
+  getCornerBadgePresentation,
+  getModelCardBadges,
+  parseModelCardTags,
+} from '@/lib/model-card-tags'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
@@ -735,6 +739,10 @@ function ModelCardSpecsSection(props: {
   ].filter((item) => Boolean(item.value))
 
   const cornerBadge = card.cornerBadge.trim()
+  const cornerBadgePresentation = useMemo(
+    () => getCornerBadgePresentation(card.cornerBadgeColor),
+    [card.cornerBadgeColor]
+  )
   const cardNotice = card.cardNotice.trim()
   const notes = [
     { key: 'left', text: card.priceNoteLeft.trim() },
@@ -763,13 +771,20 @@ function ModelCardSpecsSection(props: {
           <span
             title={t('Corner badge')}
             aria-label={`${t('Corner badge')}: ${cornerBadge}`}
-            className='inline-flex max-w-full items-center gap-1 rounded-md border border-blue-200/80 bg-linear-to-r from-blue-50/95 via-sky-50/90 to-blue-100/80 px-2 py-0.5 text-[11px] leading-4 font-semibold tracking-tight text-blue-700 dark:border-blue-400/25 dark:from-blue-500/20 dark:via-sky-500/15 dark:to-blue-500/25 dark:text-blue-200'
+            className={cn(
+              'inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] leading-4 font-semibold tracking-tight',
+              cornerBadgePresentation.className
+            )}
+            style={cornerBadgePresentation.style}
           >
             <HugeiconsIcon
               icon={CheckmarkBadge02Icon}
               strokeWidth={2}
               aria-hidden='true'
-              className='size-3 shrink-0 text-blue-600 dark:text-blue-300'
+              className={cn(
+                'size-3 shrink-0',
+                cornerBadgePresentation.iconClassName
+              )}
             />
             <span className='truncate'>{cornerBadge}</span>
           </span>
