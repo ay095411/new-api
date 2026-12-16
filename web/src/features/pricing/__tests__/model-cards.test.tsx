@@ -162,16 +162,19 @@ describe('model cards', () => {
       'Performance metrics for the last 24 hours'
     )
     expect(within(metrics).getByText('—')).toBeVisible()
-    expect(within(metrics).getByText('—s')).toBeVisible()
-    expect(within(metrics).getByText('—t/s')).toBeVisible()
+    expect(within(metrics).queryByText('Latency short')).toBeNull()
+    expect(within(metrics).queryByText('TPS')).toBeNull()
     expect(within(metrics).queryByText(/100/)).not.toBeInTheDocument()
     const statusStrip = within(metrics).getByRole('img', {
       name: 'No performance data available',
     })
     expect(statusStrip).toHaveAttribute('data-samples', '0')
     expect(statusStrip.children).toHaveLength(1)
-    expect(within(statusStrip).getByTestId('perf-empty-strip')).toBeVisible()
-    expect(screen.getByText('No description available.')).toBeVisible()
+    const emptyStrip = within(statusStrip).getByTestId('perf-empty-strip')
+    expect(emptyStrip).toBeVisible()
+    expect(emptyStrip).toHaveClass('h-full', 'rounded-sm')
+    expect(emptyStrip).not.toHaveClass('border-dashed')
+    expect(screen.queryByText('No description available.')).toBeNull()
     expect(screen.getByRole('button', { name: 'Details' })).toBeEnabled()
   })
 
@@ -220,7 +223,7 @@ describe('model cards', () => {
     expect(within(metrics).getByText('0.00%')).toHaveClass('text-red-600')
     expect(
       within(metrics)
-        .getByText('Availability')
+        .getByText('24h success rate')
         .parentElement?.querySelector('.bg-red-500')
     ).toBeInTheDocument()
 
@@ -239,7 +242,7 @@ describe('model cards', () => {
     expect(within(metrics).getByText('80.00%')).toHaveClass('text-amber-600')
     expect(
       within(metrics)
-        .getByText('Availability')
+        .getByText('24h success rate')
         .parentElement?.querySelector('.bg-amber-500')
     ).toBeInTheDocument()
   })
@@ -302,11 +305,11 @@ describe('model cards', () => {
     expect(idleBars[0]).toHaveClass('bg-red-500')
     expect(idleBars[1]).toHaveClass('bg-emerald-500')
     expect(within(idle).getByText('—')).toBeVisible()
-    expect(within(idle).getByText('—s')).toBeVisible()
-    expect(within(idle).getByText('—t/s')).toBeVisible()
+    expect(within(idle).queryByText('Latency short')).toBeNull()
+    expect(within(idle).queryByText('TPS')).toBeNull()
   })
 
-  it('keeps group, endpoint and tag overflow counts with their own metadata', () => {
+  it('keeps group, endpoint and colored tag badges with their own metadata', () => {
     const groups = ['default-with-a-long-group-name', 'premium', 'internal']
     const endpoints = ['openai-response', 'openai', 'claude', 'gemini', 'jina']
     const tags = [
@@ -322,7 +325,7 @@ describe('model cards', () => {
         model={pricingModel({
           enable_groups: groups,
           supported_endpoint_types: endpoints,
-          tags: tags.join(','),
+          tags: `${tags.join(',')},@mc1:~~~~~~purple+green`,
         })}
         onClick={vi.fn()}
       />
@@ -342,10 +345,14 @@ describe('model cards', () => {
     ).toBeVisible()
     expect(within(endpointChip).getByText('+3')).toBeVisible()
 
-    // Vendor and tags share one muted line under the model name.
-    const tagLine = screen.getByTitle(tags.join(', '))
-    expect(tagLine).toHaveTextContent('video-generation, high-resolution')
-    expect(tagLine).toHaveTextContent('+4')
+    const tagGroup = screen.getByRole('group', { name: 'Tags' })
+    expect(within(tagGroup).getByText('video-generation')).toHaveClass(
+      'text-purple-700'
+    )
+    expect(within(tagGroup).getByText('high-resolution')).toHaveClass(
+      'text-emerald-700'
+    )
+    expect(within(tagGroup).getByText('pro')).toBeVisible()
     expect(
       within(screen.getByRole('group', { name: 'Pricing' })).getByText(
         'Token-based'
@@ -385,7 +392,7 @@ describe('model cards', () => {
         'Performance metrics for the last 24 hours'
       )
       expect(within(metrics).getAllByText(expected)[0]).toBeVisible()
-      expect(within(metrics).getByText('Availability')).toBeVisible()
+      expect(within(metrics).getByText('24h success rate')).toBeVisible()
       expect(within(metrics).getByText('1.20s')).toBeVisible()
       expect(within(metrics).getByText('42.0t/s')).toBeVisible()
     }
@@ -401,6 +408,9 @@ describe('model cards', () => {
       usdExchangeRate: 6,
     }
     const { rerender } = render(<ModelCard {...props} tokenUnit='M' />)
+    expect(
+      screen.getByRole('group', { name: 'Pricing' })
+    ).not.toHaveTextContent(/premium|x3/)
     expect(screen.getByText('Input').parentElement).toHaveTextContent(
       /\$3\s*\/\s*1M/
     )
@@ -419,6 +429,32 @@ describe('model cards', () => {
     )
     expect(screen.getByText('Cached').parentElement).toHaveTextContent(
       /\$0\s*\/\s*1K/
+    )
+  })
+
+  it('keeps its vendor neon outline when hovered', async () => {
+    const model = pricingModel({ model_name: 'gpt-4o' })
+    render(<ModelCard model={model} onClick={vi.fn()} />)
+    const card = screen
+      .getByRole('heading', { name: 'gpt-4o' })
+      .closest('[data-slot="card"]')
+    if (!(card instanceof HTMLElement)) {
+      throw new Error('Card element is missing')
+    }
+    expect(card).toHaveClass('bg-card', 'ring-1', 'rounded-lg')
+    expect(card).toHaveStyle({
+      outline: '1px solid #00bb7f59',
+      boxShadow: '0 0 12px -3px #00bb7f40',
+    })
+    await userEvent.setup().hover(card)
+    expect(card).toHaveStyle({
+      outline: '1px solid #00bb7f59',
+      boxShadow: '0 0 12px -3px #00bb7f40',
+    })
+    expect(card).not.toHaveClass(
+      'hover:ring-primary/45',
+      'hover:shadow-black/5',
+      'hover:shadow-lg'
     )
   })
 
@@ -629,7 +665,334 @@ describe('model cards', () => {
     expect(screen.getByText(/480p · 5s ≈/)).toBeVisible()
   })
 
-  it('keeps an unrecognized expression visible with the special billing message', () => {
+  it('renders compact spec pills, custom-colored tags, and context specs across all model types', () => {
+    const tags =
+      '满血,不卡人脸,720P,@mc1:5-30s~30~3~0~720P~Official~purple+green+#3b82f6'
+    render(
+      <ModelCard
+        model={pricingModel({
+          tags,
+          context_length: 200_000,
+          max_output_tokens: 16_000,
+          description: '5-30秒 · 参考视频不计费 · 素材合计≤30',
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    const specs = screen.getByRole('group', {
+      name: 'Model card specifications',
+    })
+    const tagGroup = screen.getByRole('group', { name: 'Tags' })
+    expect(specs).toHaveClass('flex-wrap')
+    expect(tagGroup).toHaveClass('flex-wrap')
+    expect(specs.firstElementChild).toHaveClass('rounded-sm')
+    expect(within(tagGroup).getByText('满血')).toHaveClass('rounded-sm')
+    expect(screen.getByRole('group', { name: 'Pricing' })).toHaveClass(
+      'rounded-md'
+    )
+    expect(specs).toHaveTextContent('Img ×30')
+    expect(specs).toHaveTextContent('Aud ×3')
+    expect(specs).toHaveTextContent('5-30s')
+    expect(specs).toHaveTextContent('200K')
+    expect(specs).toHaveTextContent('16K')
+    expect(specs).toHaveTextContent('Vid ×0')
+    expect(within(tagGroup).getByText('满血')).toHaveClass('text-purple-700')
+    expect(within(tagGroup).getByText('不卡人脸')).toHaveClass(
+      'text-emerald-700'
+    )
+    expect(within(tagGroup).getByText('720P')).toHaveStyle({
+      borderColor: 'rgba(59, 130, 246, 0.38)',
+      color: 'rgb(59, 130, 246)',
+    })
+    expect(within(tagGroup).getByText('Official')).toBeVisible()
+    expect(
+      screen.queryByText('5-30秒 · 参考视频不计费 · 素材合计≤30')
+    ).toBeNull()
+    expect(screen.queryByText(/@mc1:/)).toBeNull()
+  })
+
+  it('keeps notices separate from descriptions and marks a single paused tier', () => {
+    const model = pricingModel({
+      description: 'Model details only',
+      tags: '@mc1:4-12s~~~~720p~~~~Verified~720P~Left~Middle~$0.32~Short%20notice',
+      billing_mode: 'tiered_expr',
+      billing_expr: 'tier("base", u("seconds") * 0.32)',
+      billing_usage_schema: {
+        resolution: { enum: ['480p', '720p'] },
+        seconds: { type: 'number', unit: 'second' },
+      },
+    })
+    const { rerender } = render(<ModelCard model={model} onClick={vi.fn()} />)
+    expect(screen.queryByText('Model details only')).toBeNull()
+    expect(screen.getByText('Verified')).toBeVisible()
+    expect(
+      screen.getByText('Verified').closest('[title="Verified"]')
+    ).toHaveClass('rounded-bl-lg', 'right-0', 'top-0', 'border-b', 'border-l')
+    expect(screen.getByText('Short notice')).toBeVisible()
+    expect(screen.getByText('Left')).toBeVisible()
+    expect(screen.getByText('Middle')).toBeVisible()
+    expect(screen.getByText('$0.32')).not.toHaveClass('text-emerald-600')
+    expect(screen.getByText('Paused')).toBeVisible()
+    expect(screen.getAllByText(/Left|Middle/)[0].parentElement).toHaveClass(
+      'text-[11px]'
+    )
+    expect(screen.queryByText('480p')).toBeNull()
+    rerender(<ModelCard model={{ ...model, tags: '' }} onClick={vi.fn()} />)
+    expect(screen.queryByText(/Short notice|Verified|Paused|Middle/)).toBeNull()
+    expect(screen.getByText('480p')).toBeVisible()
+  })
+
+  it.each([
+    ['seconds', 'second', 's'],
+    ['video_count', 'count', 'video'],
+  ] as const)(
+    'shows only configured resolution prices for %s including fallback tiers',
+    (field, unit, label) => {
+      const model = pricingModel({
+        tags: '@mc1:~~~~720p+768p~~~~~768P',
+        billing_mode: 'tiered_expr',
+        billing_expr: `u("resolution") == "480p" ? tier("low", u("${field}") * 9) : u("resolution") == "768p" ? tier("hd", u("${field}") * 0.5) : tier("base", u("${field}") * 0.2)`,
+        billing_usage_schema: {
+          resolution: { enum: ['480p', '720p', '768p', '1080p', '2k', '4k'] },
+          [field]: { type: 'number', unit, unitLabel: { en: 'video' } },
+        },
+      })
+      const { rerender } = render(
+        <ModelCard model={model} selectedGroup='premium' onClick={vi.fn()} />
+      )
+      expect(screen.getByText('720p').parentElement).toHaveTextContent(
+        `$0.6 / ${label}`
+      )
+      expect(screen.getByText('768p').parentElement).toHaveTextContent(
+        `$1.5 / ${label}`
+      )
+      expect(screen.getByText('768p')).toHaveTextContent('Paused')
+      expect(screen.getByText('720p')).not.toHaveTextContent('Paused')
+      expect(screen.queryByText(/480p|1080p|\$27/)).toBeNull()
+      rerender(
+        <ModelCard
+          model={{ ...model, tags: '@mc1:~~~~720p~' }}
+          onClick={vi.fn()}
+        />
+      )
+      expect(screen.getByText('720p').parentElement).toHaveTextContent(
+        `$0.2 / ${label}`
+      )
+      expect(screen.queryByText('768p')).toBeNull()
+    }
+  )
+
+  it('shows configured resolutions as price columns when the model has a single unit price', () => {
+    const model = pricingModel({
+      tags: '按条计费,@mc1:2%7E16~10~3~0~480p+720p+1080p~~b+p~~官方中转~4k~按条计费~不同时长计价~参考视频免费~2-16秒%EF%BC%8C可过人脸~480p=1%2C720p=1%2C1080p=1.2',
+      billing_mode: 'tiered_expr',
+      billing_expr: 'tier("base", u("video_count") * 1)',
+      billing_usage_schema: {
+        video_count: {
+          type: 'number',
+          unit: 'count',
+          unitLabel: { en: 'video', zh: '条' },
+          description: { en: 'Video generation unit price' },
+        },
+      },
+    })
+    render(<ModelCard model={model} onClick={vi.fn()} />)
+    const pricing = screen.getByRole('group', { name: 'Pricing' })
+    expect(within(pricing).getByText('480p').parentElement).toHaveTextContent(
+      '$1 / video'
+    )
+    expect(within(pricing).getByText('720p').parentElement).toHaveTextContent(
+      '$1 / video'
+    )
+    expect(within(pricing).getByText('1080p').parentElement).toHaveTextContent(
+      '$1.2 / video'
+    )
+    expect(within(pricing).getByText('4k')).toHaveTextContent('Paused')
+    expect(pricing).not.toHaveTextContent('视频生成单价')
+  })
+
+  it('expands a uniform seconds price across all schema resolutions when no filter is set', () => {
+    const resolutions = ['480p', '540p', '720p', '768p', '1080p']
+    render(
+      <ModelCard
+        model={pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("base", u("seconds") * 0.3)',
+          billing_usage_schema: {
+            resolution: { enum: resolutions },
+            seconds: { type: 'number', unit: 'second' },
+          },
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    for (const resolution of resolutions) {
+      expect(screen.getByText(resolution).parentElement).toHaveTextContent(
+        '$0.3 / s'
+      )
+    }
+    expect(screen.queryByRole('group', { name: 'Custom badges' })).toBeNull()
+    expect(
+      screen.queryByRole('group', { name: 'Model card specifications' })
+    ).toBeNull()
+  })
+
+  it('shows configured resolution prices in unit order and keeps missing resolutions hidden', () => {
+    const base = pricingModel({
+      tags: '@mc1:~~~~768p+720p+480p~~~~~~',
+      billing_mode: 'tiered_expr',
+      billing_expr:
+        'u("resolution") == "480p" ? tier("low", u("seconds") * 0.2) : u("resolution") == "720p" ? tier("hd", u("seconds") * 0.5) : u("resolution") == "768p" ? tier("ultra", u("seconds") * 0.8) : tier("base", u("seconds") * 9)',
+      billing_usage_schema: {
+        resolution: { enum: ['480p', '720p', '768p', '1080p'] },
+        seconds: { type: 'number', unit: 'second' },
+      },
+    })
+    const { rerender } = render(<ModelCard model={base} onClick={vi.fn()} />)
+    const pricing = screen.getByRole('group', { name: 'Pricing' })
+    expect(pricing).toHaveTextContent('480p')
+    expect(pricing).toHaveTextContent('720p')
+    expect(pricing).toHaveTextContent('768p')
+    const rows = within(pricing).getAllByText(/^(480|720|768)p$/u)
+    expect(rows.map((row) => row.textContent)).toEqual(['480p', '720p', '768p'])
+    expect(rows[0].parentElement).toHaveTextContent('$0.2')
+    expect(rows[1].parentElement).toHaveTextContent('$0.5')
+    expect(rows[2].parentElement).toHaveTextContent('$0.8')
+    expect(screen.queryByText('$9')).toBeNull()
+    rerender(
+      <ModelCard
+        model={{ ...base, billing_mode: 'ratio', billing_expr: undefined }}
+        onClick={vi.fn()}
+      />
+    )
+    expect(screen.queryByLabelText('Resolution prices')).toBeNull()
+  })
+
+  it('uses manually configured card resolution prices without changing the computed price', () => {
+    const base = pricingModel({
+      tags: '@mc1:~~~~480p+720p~~~~~~',
+      billing_mode: 'tiered_expr',
+      billing_expr:
+        'u("resolution") == "480p" ? tier("low", u("video_count") * 0.1) : tier("base", u("video_count") * 0.2)',
+      billing_usage_schema: {
+        resolution: { enum: ['480p', '720p', '1080p'] },
+        video_count: {
+          type: 'number',
+          unit: 'second',
+        },
+      },
+    })
+    const { rerender } = render(<ModelCard model={base} onClick={vi.fn()} />)
+    const pricing = screen.getByRole('group', { name: 'Pricing' })
+    const rows = within(pricing)
+    expect(rows.getByText('720p').parentElement).toHaveTextContent('$0.2')
+    rerender(
+      <ModelCard
+        model={{
+          ...base,
+          tags: '@mc1:~~~~480p+720p~~~~~720p~0.12~~0.3~~480p=0.12%2C720p=0.3',
+          resolution_prices: [{ resolution: '720p', price: 0.5 }],
+        }}
+        onClick={vi.fn()}
+      />
+    )
+    expect(pricing).toHaveTextContent('480p')
+    expect(pricing).toHaveTextContent('720p')
+    expect(rows.getByText('480p').parentElement).toHaveTextContent('$0.12')
+    expect(rows.getByText('720p').parentElement).toHaveTextContent('$0.3')
+    expect(rows.getByText('720p').parentElement).toHaveTextContent('Paused')
+    expect(screen.queryByText('$0.2')).toBeNull()
+  })
+
+  it('shows a configured paused resolution that is absent from the provider schema', () => {
+    const model = pricingModel({
+      tags: '按条计费,@mc1:4%7E30s~10~0~5~480p+720p~~g~~~1080P~~~~4%7E30秒~480p=1.5%2C720p=1.8',
+      billing_mode: 'tiered_expr',
+      billing_expr:
+        'u("resolution") == "480p" ? tier("480p", u("video_count") * 1.5) : tier("720p", u("video_count") * 1.5)',
+      billing_usage_schema: {
+        resolution: { enum: ['480p', '720p'] },
+        video_count: {
+          type: 'number',
+          unit: 'count',
+          unitLabel: { en: 'video' },
+        },
+      },
+    })
+    render(<ModelCard model={model} onClick={vi.fn()} />)
+    const pricing = screen.getByRole('group', { name: 'Pricing' })
+    expect(pricing).toHaveTextContent('1080P')
+    const paused = within(pricing).getByText('1080P')
+    expect(paused.parentElement).toHaveTextContent('Paused')
+    expect(paused.parentElement?.parentElement).toHaveTextContent('—')
+    expect(within(pricing).getByText('480p').parentElement).toHaveTextContent(
+      '$1.5'
+    )
+    expect(within(pricing).getByText('720p').parentElement).toHaveTextContent(
+      '$1.8'
+    )
+    expect(paused.parentElement).not.toHaveTextContent('PausedPaused')
+  })
+
+  it('center-aligns labels and values in pricing strip cells, including paused tiers', () => {
+    const model = pricingModel({
+      tags: '@mc1:~~~~480p+720p~~~~~4k~~~~~480p=1%2C720p=1.2',
+      billing_mode: 'tiered_expr',
+      billing_expr: 'tier("base", u("video_count") * 1)',
+      billing_usage_schema: {
+        video_count: {
+          type: 'number',
+          unit: 'count',
+          unitLabel: { en: 'video' },
+        },
+      },
+    })
+    render(<ModelCard model={model} onClick={vi.fn()} />)
+    const pricing = screen.getByRole('group', { name: 'Pricing' })
+    const regularHeader = within(pricing).getByText('480p')
+    const regularValue = regularHeader.nextElementSibling
+    const pausedHeader = within(pricing).getByText('4k')
+    const pausedValue = pausedHeader.nextElementSibling
+
+    expect(regularHeader).toHaveClass('justify-center', 'text-center')
+    expect(regularValue).toHaveClass('justify-center', 'text-center')
+    expect(pausedHeader).toHaveClass('justify-center', 'text-center')
+    expect(pausedValue).toHaveClass('justify-center', 'text-center')
+  })
+
+  it('left-aligns single-column pricing strips instead of centering them', () => {
+    const model = pricingModel({
+      billing_mode: 'tiered_expr',
+      billing_expr: 'tier("request", fixed(0.02))',
+    })
+    render(<ModelCard model={model} onClick={vi.fn()} />)
+    const pricing = screen.getByRole('group', { name: 'Pricing' })
+    const header = within(pricing).getByText('Per-call')
+    const value = header.nextElementSibling
+
+    expect(header).not.toHaveClass('justify-center', 'text-center')
+    expect(value).not.toHaveClass('justify-center', 'text-center')
+  })
+
+  it('shows the configured fixed request amount rather than its formula on a video card', () => {
+    render(
+      <ModelCard
+        model={pricingModel({
+          billing_mode: 'tiered_expr',
+          billing_expr: 'tier("base", fixed(1))',
+          billing_usage_schema: {
+            video_count: { type: 'number', unit: 'count' },
+          },
+        })}
+        onClick={vi.fn()}
+      />
+    )
+    expect(screen.getByText('$1')).toBeVisible()
+    expect(screen.getByText('/ request')).toBeVisible()
+    expect(screen.queryByText(/fixed\(/)).toBeNull()
+  })
+
+  it('hides an unrecognized expression behind the dynamic pricing label', () => {
     const expression =
       'u("seconds") > 30 ? tier("long", u("seconds") * 0.3) : tier("short", u("seconds") * 0.4)'
     render(
@@ -642,8 +1005,8 @@ describe('model cards', () => {
         onClick={vi.fn()}
       />
     )
-    expect(screen.getByText('Special billing expression')).toBeVisible()
-    expect(screen.getByText(expression)).toBeVisible()
+    expect(screen.getByText('Dynamic Pricing')).toBeVisible()
+    expect(screen.queryByText(expression)).toBeNull()
   })
 
   it('keeps browsing and missing metric values available after the metrics request fails', async () => {
@@ -672,8 +1035,8 @@ describe('model cards', () => {
     expect(
       within(
         screen.getByLabelText('Performance metrics for the last 24 hours')
-      ).getAllByText(/^—/)
-    ).toHaveLength(3)
+      ).getByText('—')
+    ).toBeVisible()
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Details' }))
     expect(onModelClick).toHaveBeenCalledWith('example-model')

@@ -21,6 +21,7 @@ import type { Row } from '@tanstack/react-table'
 import {
   render,
   screen,
+  within,
   waitFor,
   cleanup,
   act,
@@ -38,8 +39,10 @@ import { DataTableRowActions } from '../components/data-table-row-actions'
 import { ModelMutateDrawer } from '../components/drawers/model-mutate-drawer'
 import { ModelsDialogs } from '../components/models-dialogs'
 import { ModelsProvider } from '../components/models-provider'
+import { modelsQueryKeys } from '../lib/query-keys'
 import type { Model } from '../types'
 
+const originalAdapter = api.defaults.adapter
 const model = {
   id: 7,
   model_name: 'example-model',
@@ -56,6 +59,7 @@ const model = {
 
 afterEach(() => {
   cleanup()
+  api.defaults.adapter = originalAdapter
   useAuthStore.getState().auth.reset()
 })
 
@@ -367,6 +371,247 @@ describe('metadata editing', () => {
       client.clear()
     }
   )
+
+  it('sends first-time tags and specifications together and reloads them without cached details', async () => {
+    const user = userEvent.setup()
+    let stored: Model = { ...model }
+    const updates: unknown[] = []
+    api.defaults.adapter = async (config) => {
+      if (config.method === 'put') {
+        const body = JSON.parse(config.data) as Partial<Model>
+        updates.push({ url: config.url, body })
+        stored = { ...stored, ...body }
+      }
+      const data =
+        config.url === '/api/vendors/' ? { items: [] } : { ...stored }
+      return {
+        config,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        data: { success: true, data },
+      }
+    }
+    const client = renderModelActions()
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    const tagInput = (await screen.findAllByPlaceholderText('Add tags...'))[0]
+    await user.type(tagInput, 'Video,官链{Enter}')
+    await user.click(
+      screen.getByRole('button', { name: 'Choose color for Video' })
+    )
+    await user.click(await screen.findByRole('button', { name: 'Purple' }))
+    await user.type(screen.getByLabelText('Generation time'), '2-16秒')
+    await user.type(screen.getByLabelText('Reference images'), '10张')
+    await user.type(
+      within(
+        screen.getByRole('group', { name: 'Supported resolutions' })
+      ).getByRole('textbox'),
+      '480p,720p'
+    )
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    await waitFor(() =>
+      expect(screen.queryByLabelText('Generation time')).not.toBeInTheDocument()
+    )
+    expect(updates).toMatchObject([
+      {
+        url: '/api/models/',
+        body: {
+          id: 7,
+          tags: 'Video,官链,@mc1:2-16秒~10张~~~480p+720p~~p',
+        },
+      },
+    ])
+    client.removeQueries({ queryKey: modelsQueryKeys.detail(model.id) })
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(await screen.findByLabelText('Generation time')).toHaveValue(
+      '2-16秒'
+    )
+    expect(screen.getByText('Video')).toBeVisible()
+    expect(screen.getByLabelText('Reference images')).toHaveValue('10张')
+    expect(screen.getByText('720p')).toBeVisible()
+    expect(screen.getByText('官链')).toBeVisible()
+    client.clear()
+  })
+
+  it('loads saved tags and specifications on reopen even when the previous detail had none', async () => {
+    const user = userEvent.setup()
+    let stored: Model | Promise<Model> = model
+    vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+      data: {
+        success: true,
+        data: url === '/api/models/7' ? await stored : { items: [] },
+      },
+    }))
+    const client = renderModelActions()
+    client.setQueryDefaults(modelsQueryKeys.detail(model.id), {
+      staleTime: 10_000,
+    })
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+    expect(await screen.findByLabelText('Generation time')).toHaveValue('')
+    await user.keyboard('{Escape}')
+    let resolveDetail!: (value: Model) => void
+    stored = new Promise<Model>((resolve) => {
+      resolveDetail = resolve
+    })
+    await user.click(await screen.findByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('button', { name: 'Save metadata' })).toBeDisabled()
+    expect(screen.queryByLabelText('Generation time')).not.toBeInTheDocument()
+    await act(async () =>
+      resolveDetail({
+        ...model,
+        tags: 'Video,@mc1:2-16秒~10张~~~480p+720p~官链',
+      })
+    )
+    const duration = await screen.findByLabelText('Generation time')
+    expect(duration).toHaveValue('2-16秒')
+    expect(screen.getByText('Video')).toBeVisible()
+    expect(screen.getByText('官链')).toBeVisible()
+    await user.clear(duration)
+    await user.type(duration, '5秒')
+    stored = model
+    await act(async () =>
+      client.invalidateQueries({ queryKey: modelsQueryKeys.detail(model.id) })
+    )
+    expect(screen.getByLabelText('Generation time')).toHaveValue('5秒')
+    client.clear()
+  })
+
+  it.each([
+    {
+      problem: 'returns empty tags',
+      message: 'The saved tags or specifications differ from your changes.',
+    },
+    { problem: 'fails', message: 'Detail unavailable' },
+  ])(
+    'keeps the draft for retry when the detail request after an update $problem',
+    async ({ problem, message }) => {
+      const user = userEvent.setup()
+      let stored: Model = model
+      let readFailed = false
+      vi.spyOn(api, 'get').mockImplementation(async (url) => {
+        if (url === '/api/models/7' && readFailed) {
+          return { data: { success: false, message: 'Detail unavailable' } }
+        }
+        return {
+          data: {
+            success: true,
+            data: url === '/api/models/7' ? stored : { items: [] },
+          },
+        }
+      })
+      const put = vi.spyOn(api, 'put').mockImplementation(async (_, data) => {
+        const updated = { ...model, ...(data as Partial<Model>) }
+        if (put.mock.calls.length > 1) {
+          readFailed = false
+          stored = updated
+        } else {
+          readFailed = problem === 'fails'
+        }
+        return { data: { success: true, data: updated } }
+      })
+      const client = renderModelActions()
+      await user.click(screen.getByRole('button', { name: 'Edit' }))
+      await user.type(await screen.findByLabelText('Generation time'), '2-16秒')
+      await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent(message)
+      expect(screen.getByLabelText('Generation time')).toHaveValue('2-16秒')
+      await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+      expect(await screen.findByRole('button', { name: 'Edit' })).toBeVisible()
+      expect(put.mock.calls[1][1]).toMatchObject({ tags: '@mc1:2-16秒~~~~~' })
+      client.clear()
+    }
+  )
+
+  it('edits model card specifications without replacing the regular tags', async () => {
+    const user = userEvent.setup()
+    const client = new QueryClient()
+    const saved = { ...model, tags: 'Video,@mc1:2–16秒~10张~3段~无~480p~官链' }
+    vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+      data: {
+        success: true,
+        data: url === '/api/models/7' ? saved : { items: [] },
+      },
+    }))
+    const put = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    render(
+      <QueryClientProvider client={client}>
+        <ModelMutateDrawer open onOpenChange={vi.fn()} currentRow={model} />
+      </QueryClientProvider>
+    )
+    expect(await screen.findByLabelText('Generation time')).toHaveValue(
+      '2–16秒'
+    )
+    expect(screen.getByLabelText('Reference images')).toHaveValue('10张')
+    expect(screen.getByLabelText('Reference audio')).toHaveValue('3段')
+    expect(screen.getByLabelText('Reference videos')).toHaveValue('无')
+    expect(screen.getByText('Video')).toBeVisible()
+    expect(screen.queryByText(/@mc1:/)).not.toBeInTheDocument()
+    const resolutions = screen.getByRole('group', {
+      name: 'Supported resolutions',
+    })
+    expect(resolutions).toHaveTextContent('480p')
+    expect(screen.getByText('官链')).toBeVisible()
+    await user.click(within(resolutions).getByRole('textbox'))
+    await user.paste('480p, 720p，768p')
+    await user.keyboard('{Enter}')
+    await user.click(
+      screen.getByRole('button', { name: 'Choose color for 官链' })
+    )
+    const hexInput = await screen.findByLabelText('Custom hex color')
+    await user.clear(hexInput)
+    await user.type(hexInput, '#10b981')
+    const duration = screen.getByLabelText('Generation time')
+    fireEvent.change(duration, { target: { value: 'X'.repeat(250) } })
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    expect(await screen.findByText(/255-character storage limit/)).toBeVisible()
+    expect(put).not.toHaveBeenCalled()
+    await user.clear(duration)
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0][1]).toMatchObject({
+      tags: 'Video,官链,@mc1:~10张~3段~无~480p+720p+768p~~+#10b981',
+    })
+    client.clear()
+  })
+
+  it('saves a card-only resolution price and rejects malformed values', async () => {
+    const user = userEvent.setup()
+    const put = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+      data: {
+        success: true,
+        data: url === '/api/models/7' ? model : { items: [] },
+      },
+    }))
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ModelMutateDrawer open onOpenChange={vi.fn()} currentRow={model} />
+      </QueryClientProvider>
+    )
+    const prices = await screen.findByLabelText('Resolution prices')
+    fireEvent.change(prices, { target: { value: '480p=abc' } })
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    expect(
+      await screen.findByText(
+        (_, element) =>
+          element?.getAttribute('data-slot') === 'form-message' &&
+          element.textContent ===
+            'Use resolution=price entries separated by commas.'
+      )
+    ).toBeVisible()
+    expect(put).not.toHaveBeenCalled()
+    fireEvent.change(prices, { target: { value: '480p=0.2, 720p=0.5' } })
+    expect(prices).toHaveValue('480p=0.2, 720p=0.5')
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    await waitFor(() => expect(put).toHaveBeenCalled())
+    expect(put.mock.calls[0][1]).toMatchObject({
+      tags: '@mc1:~~~~~~~~~~~~~~480p=0.2%2C%20720p=0.5',
+    })
+  })
 
   it.each([undefined, 0])(
     'does not copy a vendor to the next model when its vendor_id is %s',

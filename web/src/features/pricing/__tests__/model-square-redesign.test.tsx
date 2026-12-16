@@ -319,7 +319,11 @@ describe('model square redesign', () => {
     const user = userEvent.setup()
     const onModelClick = vi.fn()
     const models = [
-      makeModel({ id: 1, model_name: 'flagship-model' }),
+      makeModel({
+        id: 1,
+        model_name: 'flagship-model',
+        description: 'Only in model details',
+      }),
       makeModel({ id: 2, model_name: 'companion-model' }),
     ]
 
@@ -327,6 +331,7 @@ describe('model square redesign', () => {
       <QueryClientProvider client={queryClient}>
         <BentoSpotlight
           models={models}
+          selectedGroup='vip'
           perfMap={new Map()}
           onModelClick={onModelClick}
           onTryModel={vi.fn()}
@@ -335,6 +340,8 @@ describe('model square redesign', () => {
     )
 
     expect(screen.getByText('Featured Spotlight')).toBeVisible()
+    expect(screen.queryByText('Only in model details')).toBeNull()
+    expect(screen.queryByText(/vip\s*·\s*x0\.8/i)).toBeNull()
     expect(
       screen.getByRole('heading', { name: 'flagship-model' })
     ).toBeVisible()

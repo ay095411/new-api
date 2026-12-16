@@ -41,37 +41,54 @@ const catalogue = [
   model(5, 'qwen-max'),
 ]
 
-test('admin-recommended models come first in their configured order', () => {
+test('most-requested models come first in request-count order', () => {
   const picked = pickFeaturedModels(
     catalogue,
-    { recommended: ['deepseek-v3', 'gemini-2.5-pro'] },
-    2
+    {
+      requests: ['qwen-max', 'deepseek-v3', 'claude-sonnet-4', 'gpt-4o-mini'],
+      recommended: ['gemini-2.5-pro', 'deepseek-v3'],
+    },
+    4
   )
 
   expect(picked.map((item) => item.model_name)).toEqual([
+    'qwen-max',
     'deepseek-v3',
-    'gemini-2.5-pro',
+    'claude-sonnet-4',
+    'gpt-4o-mini',
   ])
 })
 
-test('leftover slots fill from the catalogue without repeating a model', () => {
-  const picked = pickFeaturedModels(catalogue, { recommended: ['qwen-max'] }, 3)
+test('admin-recommended models and catalogue fill remaining slots after requests', () => {
+  const picked = pickFeaturedModels(
+    catalogue,
+    {
+      requests: ['qwen-max'],
+      recommended: ['deepseek-v3', 'qwen-max'],
+    },
+    4
+  )
 
   expect(picked.map((item) => item.model_name)).toEqual([
     'qwen-max',
+    'deepseek-v3',
     'gpt-4o-mini',
     'claude-sonnet-4',
   ])
 })
 
-test('unknown recommended names are skipped instead of leaving holes', () => {
+test('unknown request or recommended names are skipped instead of leaving holes', () => {
   const picked = pickFeaturedModels(
     catalogue,
-    { recommended: ['retired-model', 'gemini-2.5-pro'] },
-    2
+    {
+      requests: ['retired-model', 'qwen-max'],
+      recommended: ['also-retired', 'gemini-2.5-pro'],
+    },
+    3
   )
 
   expect(picked.map((item) => item.model_name)).toEqual([
+    'qwen-max',
     'gemini-2.5-pro',
     'gpt-4o-mini',
   ])

@@ -16,14 +16,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Calculator } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Calculator, Minus, Plus } from 'lucide-react'
+import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatNumber } from '@/lib/format'
+import { parseModelCardTags } from '@/lib/model-card-tags'
 import { cn } from '@/lib/utils'
 
 import { splitBillingExprAndRequestRules } from '../lib/billing-expr'
@@ -36,7 +41,12 @@ import {
 import { getDisplayGroupRatio, isTokenBasedModel } from '../lib/model-helpers'
 import { withBasePricing } from '../lib/plugin-pricing'
 import { calculateTokenPrice } from '../lib/price'
+import {
+  getResolutionPriceOverride,
+  getResolutionPriceOverrides,
+} from '../lib/resolution-price'
 import { getTaskEnumFields, getTaskNumberFields } from '../lib/task-expr'
+import { getTaskPricingDisplayTiers } from '../lib/task-matrix-display'
 import {
   taskEnumLabel,
   taskPriceLabel,
@@ -81,8 +91,97 @@ function getNumericPresetsForUnit(unit: string | undefined): number[] {
   return [1, 2, 4, 8]
 }
 
-export function ModelCostEstimator(props: ModelCostEstimatorProps) {
+const taskChoiceStyle =
+  'rounded-full bg-background text-muted-foreground aria-pressed:border-blue-600 aria-pressed:bg-blue-600 aria-pressed:text-white aria-pressed:hover:bg-blue-700'
+
+function parseOutputDuration(duration: string) {
+  const range =
+    /^(\d+)\s*(?:s|秒)?(?:\s*[-–—~～至]\s*(\d+)\s*(?:s|秒)?)?$/i.exec(
+      duration.trim()
+    )
+  if (!range) return null
+  const min = Number(range[1])
+  const max = Number(range[2] ?? range[1])
+  if (min < 1 || max < min || !Number.isSafeInteger(max)) return null
+  return { min, max }
+}
+
+function OutputDuration(props: {
+  min: number
+  max: number
+  value: number
+  onChange: (value: number) => void
+}) {
   const { t, i18n } = useTranslation()
+  const id = useId()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const seconds = (value: number) =>
+    t('{{value}}s', { value: formatNumber(value, locale) })
+  const presets = [
+    props.min,
+    ...[5, 15, 20].filter((value) => value > props.min && value < props.max),
+    props.max,
+  ]
+  return (
+    <div className='grid gap-2 sm:col-span-2'>
+      <div className='flex items-center justify-between gap-2 text-xs'>
+        <span className='text-muted-foreground'>
+          <span id={id}>{t('Output duration')}</span>
+          {props.min !== props.max &&
+            ` (${formatNumber(props.min, locale)}–${seconds(props.max)})`}
+        </span>
+        <span className='font-mono font-medium tabular-nums'>
+          {seconds(props.value)}
+        </span>
+      </div>
+      {props.min !== props.max && (
+        <>
+          <Slider
+            thumbAlignment='center'
+            aria-labelledby={id}
+            min={props.min}
+            max={props.max}
+            step={1}
+            value={[props.value]}
+            onValueChange={(value) =>
+              props.onChange(Array.isArray(value) ? value[0] : value)
+            }
+            className='**:data-[slot=slider-track]:bg-border **:data-[slot=slider-range]:bg-blue-600 **:data-[slot=slider-thumb]:border-blue-600 **:data-[slot=slider-thumb]:bg-blue-600'
+          />
+          <div className='flex flex-wrap gap-1.5'>
+            {presets.map((preset) => (
+              <Button
+                key={preset}
+                type='button'
+                variant='outline'
+                size='xs'
+                className={taskChoiceStyle}
+                aria-pressed={props.value === preset}
+                onClick={() => props.onChange(preset)}
+              >
+                {seconds(preset)}
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+export function ModelCostEstimator(props: ModelCostEstimatorProps) {
+  return (
+    <CostEstimator
+      key={`${props.model.id}:${props.model.model_name}`}
+      {...props}
+    />
+  )
+}
+
+function CostEstimator(props: ModelCostEstimatorProps) {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const id = useId()
   const model = useMemo(() => withBasePricing(props.model), [props.model])
   const isTaskUsage = isTaskUsagePricingModel(model)
   const isUnconfiguredTask = isUnconfiguredTaskUsageModel(model)
@@ -96,10 +195,46 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
     () => getTaskNumberFields(model.billing_usage_schema),
     [model.billing_usage_schema]
   )
-  const enumFields = useMemo(
-    () => getTaskEnumFields(model.billing_usage_schema),
-    [model.billing_usage_schema]
+  const card = useMemo(() => parseModelCardTags(model.tags ?? ''), [model.tags])
+  const resolutionOverrides = useMemo(
+    () =>
+      getResolutionPriceOverrides(
+        card.resolutionPrices,
+        model.resolution_prices
+      ),
+    [card.resolutionPrices, model.resolution_prices]
   )
+  const duration = useMemo(
+    () => parseOutputDuration(card.duration),
+    [card.duration]
+  )
+  const secondsFields = numberFields.filter(([, def]) => def.unit === 'second')
+  const outputField =
+    secondsFields.find(
+      ([name]) => name === 'seconds' || name === 'output_seconds'
+    )?.[0] ?? (secondsFields.length === 1 ? secondsFields[0][0] : undefined)
+  const enumFields = useMemo(() => {
+    const paused = new Set(
+      card.pausedResolutions.map((item) => item.toLowerCase())
+    )
+    return getTaskEnumFields(model.billing_usage_schema).map(([field, def]) => {
+      let values = def.enum ?? []
+      if (field === 'resolution' && card.resolutions.length) {
+        // Card labels can differ in case; pass only exact schema keys to u().
+        const keys = new Map(
+          values.map((value) => [value.toLowerCase(), value])
+        )
+        values = [
+          ...new Set(card.resolutions.map((value) => value.toLowerCase())),
+        ].flatMap((name) => keys.get(name) ?? [])
+      }
+      const choices = values.map((value) => ({
+        value,
+        disabled: field === 'resolution' && paused.has(value.toLowerCase()),
+      }))
+      return { field, def, choices }
+    })
+  }, [card, model.billing_usage_schema])
   const boolFields = useMemo(
     () =>
       Object.entries(model.billing_usage_schema ?? {})
@@ -111,6 +246,7 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
   const [inputTokens, setInputTokens] = useState<number>(10_000)
   const [outputTokens, setOutputTokens] = useState<number>(2_000)
   const [cacheHitPct, setCacheHitPct] = useState<number>(0)
+  const [quantity, setQuantity] = useState(1)
 
   const [taskUsageOverrides, setTaskUsageOverrides] = useState<
     Record<string, string | number | boolean>
@@ -125,21 +261,19 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
         typeof fromExample === 'number'
           ? fromExample
           : getDefaultTaskUsageValue(def.unit)
+      const override = taskUsageOverrides[field]
+      const value = typeof override === 'number' ? override : fallback
       facts[field] =
-        typeof taskUsageOverrides[field] === 'number'
-          ? taskUsageOverrides[field]
-          : fallback
+        field === outputField && duration
+          ? Math.max(duration.min, Math.min(duration.max, Math.round(value)))
+          : value
     }
-    for (const [field, def] of enumFields) {
-      const fromExample = exampleFacts[field]
-      const fallback =
-        typeof fromExample === 'string'
-          ? fromExample
-          : (def.enum?.[0] ?? '')
-      facts[field] =
-        typeof taskUsageOverrides[field] === 'string'
-          ? taskUsageOverrides[field]
-          : fallback
+    for (const { field, choices } of enumFields) {
+      const available = choices.filter((choice) => !choice.disabled)
+      const preferred = taskUsageOverrides[field] ?? exampleFacts[field]
+      const selected =
+        available.find((choice) => choice.value === preferred) ?? available[0]
+      if (selected) facts[field] = selected.value
     }
     for (const [field] of boolFields) {
       facts[field] =
@@ -150,6 +284,8 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
     return facts
   }, [
     model.billing_usage_examples,
+    duration,
+    outputField,
     numberFields,
     enumFields,
     boolFields,
@@ -180,15 +316,54 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
 
     if (isUnconfiguredTask) return null
 
-    if (isTaskUsage && model.billing_expr) {
-      const { billingExpr } = splitBillingExprAndRequestRules(model.billing_expr)
+    if (isTaskUsage) {
+      if (
+        !model.billing_expr ||
+        enumFields.some(({ field }) => !Object.hasOwn(taskFacts, field))
+      ) {
+        return null
+      }
+      const { billingExpr } = splitBillingExprAndRequestRules(
+        model.billing_expr
+      )
       const evalResult = evaluateBillingExpression(billingExpr, {
         usage: taskFacts,
         now: new Date(),
       })
-      if (evalResult.status !== 'success') return null
+      if (
+        evalResult.status !== 'success' ||
+        !Number.isFinite(evalResult.cost * quantity)
+      ) {
+        return null
+      }
+      let cost = evalResult.cost
+      const resolutionValue = taskFacts.resolution
+      if (
+        typeof resolutionValue === 'string' &&
+        resolutionOverrides.size > 0 &&
+        model.billing_usage_schema
+      ) {
+        const tier = getTaskPricingDisplayTiers(
+          billingExpr,
+          model.billing_usage_schema
+        ).find((candidate) =>
+          candidate.conditions.some(
+            (condition) =>
+              condition.field === 'resolution' &&
+              condition.value.toLowerCase() === resolutionValue.toLowerCase()
+          )
+        )
+        const override = getResolutionPriceOverride(tier, resolutionOverrides)
+        if (tier && override) {
+          const quantityOfField = Number(taskFacts[override.field] ?? 0)
+          const basePrice = Number(tier.unitPrices[override.field] ?? 0)
+          if (Math.abs(evalResult.cost - basePrice * quantityOfField) < 1e-9) {
+            cost = override.price * quantityOfField
+          }
+        }
+      }
       return {
-        formatted: formatTaskUsageUnitPrice(evalResult.cost, options),
+        formatted: formatTaskUsageUnitPrice(cost * quantity, options),
         perThousand: null,
         tierLabel: evalResult.matchedTier,
       }
@@ -207,7 +382,9 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
     const uncachedTokens = Math.max(0, clampedInput - cachedTokens)
 
     if (isDynamicToken && model.billing_expr) {
-      const { billingExpr } = splitBillingExprAndRequestRules(model.billing_expr)
+      const { billingExpr } = splitBillingExprAndRequestRules(
+        model.billing_expr
+      )
       const evalResult = evaluateBillingExpression(billingExpr, {
         tokens: {
           p: uncachedTokens,
@@ -257,6 +434,9 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
     isDynamicToken,
     model,
     taskFacts,
+    enumFields,
+    resolutionOverrides,
+    quantity,
     inputTokens,
     outputTokens,
     hasCacheSupport,
@@ -277,16 +457,41 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
   return (
     <section
       aria-label={t('Cost estimator')}
-      className='bg-card/60 space-y-4 rounded-xl border p-4 shadow-sm'
+      className={
+        isTaskUsage
+          ? 'bg-muted/30 grid gap-3 rounded-2xl border p-4'
+          : 'bg-card/60 space-y-4 rounded-xl border p-4 shadow-sm'
+      }
     >
       <div className='flex flex-wrap items-center justify-between gap-2'>
         <div className='flex items-center gap-2'>
-          <Calculator className='text-muted-foreground size-4' />
-          <h2 className='text-muted-foreground text-xs font-semibold tracking-wider uppercase'>
+          <Calculator
+            aria-hidden='true'
+            className={cn(
+              'size-4',
+              isTaskUsage
+                ? 'text-blue-600 dark:text-blue-400'
+                : 'text-muted-foreground'
+            )}
+          />
+          <h2
+            className={cn(
+              'text-xs font-semibold',
+              !isTaskUsage && 'text-muted-foreground tracking-wider uppercase'
+            )}
+          >
             {t('Cost estimator')}
           </h2>
         </div>
-        {estimateResult && (
+        {isTaskUsage && (
+          <output
+            aria-label={t('Estimated cost')}
+            className='font-mono text-base font-bold text-blue-700 tabular-nums dark:text-blue-400'
+          >
+            {estimateResult?.formatted ?? t('Unavailable')}
+          </output>
+        )}
+        {!isTaskUsage && estimateResult && (
           <div className='flex items-baseline gap-2'>
             <span className='text-muted-foreground text-xs'>
               {t('Estimated cost')}
@@ -304,21 +509,30 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
       </div>
 
       {isTaskUsage ? (
-        <div className='space-y-3'>
-          {enumFields.map(([field, def]) => (
-            <div key={field} className='space-y-1.5'>
-              <Label className='text-muted-foreground text-xs'>
-                {taskPriceLabel(def.description, field, i18n.language)}
-              </Label>
+        <div className='grid min-w-0 gap-3'>
+          {enumFields.map(({ field, def, choices }) => (
+            <fieldset key={field} className='min-w-0'>
+              <legend
+                className={
+                  field === 'resolution'
+                    ? 'sr-only'
+                    : 'text-muted-foreground mb-1.5 text-xs'
+                }
+              >
+                {field === 'resolution'
+                  ? t('Resolution')
+                  : taskPriceLabel(def.description, field, i18n.language)}
+              </legend>
               <div className='flex flex-wrap gap-1.5'>
-                {(def.enum ?? []).map((opt) => {
+                {choices.map(({ value: opt, disabled }) => {
                   const selected = taskFacts[field] === opt
                   return (
                     <Button
                       key={opt}
                       type='button'
                       size='sm'
-                      variant={selected ? 'secondary' : 'outline'}
+                      variant='outline'
+                      disabled={disabled}
                       aria-pressed={selected}
                       onClick={() =>
                         setTaskUsageOverrides((prev) => ({
@@ -327,27 +541,46 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
                         }))
                       }
                       className={cn(
-                        'h-7 px-2.5 text-xs',
-                        selected &&
-                          'border-primary/40 bg-primary/10 text-primary'
+                        taskChoiceStyle,
+                        'h-auto min-h-7 max-w-full flex-wrap px-2.5 py-1 text-xs whitespace-normal',
+                        disabled &&
+                          'border-amber-300 bg-amber-50 text-amber-800 disabled:opacity-100 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200'
                       )}
                     >
-                      {taskEnumLabel(def, opt, i18n.language)}
+                      <span className='wrap-anywhere'>
+                        {taskEnumLabel(def, opt, i18n.language)}
+                        {disabled && ` ${t('Paused')}`}
+                      </span>
                     </Button>
                   )
                 })}
               </div>
-            </div>
+            </fieldset>
           ))}
 
           <div className='grid gap-3 sm:grid-cols-2'>
             {numberFields.map(([field, def]) => {
               const currentValue = Number(taskFacts[field] ?? 1)
               const unitText = taskUsageUnitLabel(def, i18n.language, '')
+              if (field === outputField && duration) {
+                return (
+                  <OutputDuration
+                    key={field}
+                    {...duration}
+                    value={currentValue}
+                    onChange={(value) =>
+                      setTaskUsageOverrides((prev) => ({
+                        ...prev,
+                        [field]: value,
+                      }))
+                    }
+                  />
+                )
+              }
               return (
                 <div key={field} className='space-y-1.5'>
                   <Label
-                    htmlFor={`estimator-${field}`}
+                    htmlFor={`${id}-${field}`}
                     className='text-muted-foreground flex items-center justify-between text-xs'
                   >
                     <span>
@@ -360,10 +593,10 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
                     )}
                   </Label>
                   <Input
-                    id={`estimator-${field}`}
+                    id={`${id}-${field}`}
                     type='number'
                     min={0}
-                    step={def.unit === 'second' ? 1 : 1}
+                    step={1}
                     value={currentValue}
                     onChange={(e) => {
                       const next = Number(e.target.value)
@@ -376,24 +609,22 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
                   />
                   <div className='flex flex-wrap gap-1'>
                     {getNumericPresetsForUnit(def.unit).map((preset) => (
-                      <button
+                      <Button
                         key={preset}
                         type='button'
+                        size='xs'
+                        variant='outline'
+                        aria-pressed={currentValue === preset}
                         onClick={() =>
                           setTaskUsageOverrides((prev) => ({
                             ...prev,
                             [field]: preset,
                           }))
                         }
-                        className={cn(
-                          'rounded border px-1.5 py-0.5 font-mono text-[10px] transition-colors',
-                          currentValue === preset
-                            ? 'border-primary/40 bg-primary/10 text-primary'
-                            : 'border-border/70 text-muted-foreground hover:text-foreground'
-                        )}
+                        className={taskChoiceStyle}
                       >
-                        {preset.toLocaleString()}
-                      </button>
+                        {formatNumber(preset, locale)}
+                      </Button>
                     ))}
                   </div>
                 </div>
@@ -408,7 +639,7 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
                 return (
                   <div key={field} className='flex items-center gap-2'>
                     <Switch
-                      id={`estimator-bool-${field}`}
+                      id={`${id}-bool-${field}`}
                       checked={checked}
                       onCheckedChange={(val) =>
                         setTaskUsageOverrides((prev) => ({
@@ -417,10 +648,7 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
                         }))
                       }
                     />
-                    <Label
-                      htmlFor={`estimator-bool-${field}`}
-                      className='text-xs'
-                    >
+                    <Label htmlFor={`${id}-bool-${field}`} className='text-xs'>
                       {taskPriceLabel(def.description, field, i18n.language)}
                     </Label>
                   </div>
@@ -428,6 +656,46 @@ export function ModelCostEstimator(props: ModelCostEstimatorProps) {
               })}
             </div>
           )}
+          <div className='flex flex-wrap items-center justify-between gap-2 border-t pt-2.5'>
+            <span className='text-muted-foreground text-xs'>
+              {t('Quantity')}
+            </span>
+            <ButtonGroup
+              aria-label={t('Quantity')}
+              className='bg-background items-center rounded-full border px-0.5'
+            >
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon-sm'
+                disabled={quantity <= 1}
+                aria-label={t('Decrease quantity')}
+                onClick={() =>
+                  setQuantity((previous) => Math.max(1, previous - 1))
+                }
+              >
+                <Minus aria-hidden='true' />
+              </Button>
+              <span
+                className='min-w-10 text-center text-xs font-medium tabular-nums'
+                aria-live='polite'
+              >
+                {t('Tasks: {{value}}', {
+                  value: formatNumber(quantity, locale),
+                })}
+              </span>
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon-sm'
+                disabled={quantity >= Number.MAX_SAFE_INTEGER}
+                aria-label={t('Increase quantity')}
+                onClick={() => setQuantity((previous) => previous + 1)}
+              >
+                <Plus aria-hidden='true' />
+              </Button>
+            </ButtonGroup>
+          </div>
         </div>
       ) : (
         <div className='grid gap-3 sm:grid-cols-2'>

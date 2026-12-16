@@ -18,15 +18,18 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { PricingModel } from '@/features/pricing/types'
 
-type ModelOrderInput = { recommended?: string[] } | null | undefined
+type ModelOrderInput =
+  | { recommended?: string[]; requests?: string[] }
+  | null
+  | undefined
 
 /**
  * Pick the models the landing page highlights.
  *
- * Admin-recommended models come first, in their configured order, then the
- * remaining models fill any leftover slots. The same selection feeds the
- * featured grid and the copyable quickstart sample, so both name a model the
- * site actually serves.
+ * Models with the highest request count come first, followed by
+ * admin-recommended models and then the remaining catalogue to fill any
+ * leftover slots. The same selection feeds the featured grid and the copyable
+ * quickstart sample, so both name a model the site actually serves.
  */
 export function pickFeaturedModels(
   models: PricingModel[],
@@ -39,7 +42,12 @@ export function pickFeaturedModels(
   const picked: PricingModel[] = []
   const pickedNames = new Set<string>()
 
-  for (const name of modelOrder?.recommended ?? []) {
+  const prioritizedNames = [
+    ...(modelOrder?.requests ?? []),
+    ...(modelOrder?.recommended ?? []),
+  ]
+
+  for (const name of prioritizedNames) {
     const model = byName.get(name)
     if (!model || pickedNames.has(name)) continue
     picked.push(model)

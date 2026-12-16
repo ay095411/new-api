@@ -934,4 +934,13 @@ export const STATIC_I18N_KEYS = [
   'Channel priorities changed. Refresh and try again.',
   'Invalid channel priority move',
   'Channel priority is outside the sortable range',
+  // Model tag preset color names.
+  'Purple',
+  'Green',
+  'Blue',
+  'Cyan',
+  'Amber',
+  'Red',
+  'Pink',
+  'Slate',
 ] as const

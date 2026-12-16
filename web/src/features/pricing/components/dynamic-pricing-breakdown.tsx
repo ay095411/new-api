@@ -57,6 +57,7 @@ import {
   type DynamicPriceLabelKind,
   type DynamicPriceOptions,
 } from '../lib/dynamic-price'
+import { getResolutionPriceOverride } from '../lib/resolution-price'
 import { getTaskPricingDisplayTiers } from '../lib/task-matrix-display'
 import {
   taskPriceLabel,
@@ -92,6 +93,8 @@ type DynamicPricingBreakdownProps = {
    */
   compact?: boolean
   usageSchema?: BillingUsageSchema
+  /** Configured per-resolution prices that replace matching task tier unit prices. */
+  taskUnitPriceOverrides?: Map<string, number>
   taskPriceOptions?: Pick<
     DynamicPriceOptions,
     'showRechargePrice' | 'priceRate' | 'usdExchangeRate'
@@ -295,6 +298,7 @@ export function DynamicPricingBreakdown({
   hideCacheColumns = false,
   compact = false,
   usageSchema,
+  taskUnitPriceOverrides,
   taskPriceOptions,
   usageFacts,
 }: DynamicPricingBreakdownProps) {
@@ -396,8 +400,15 @@ export function DynamicPricingBreakdown({
           labelKind: 'schema' as const,
           unit: definition.unit as BillingUsageUnit,
           unitLabel: definition.unitLabel,
-          value: (tier: BreakdownTier) =>
-            isTaskBreakdownTier(tier) ? Number(tier.unitPrices[field] || 0) : 0,
+          value: (tier: BreakdownTier) => {
+            if (!isTaskBreakdownTier(tier)) return 0
+            const override = getResolutionPriceOverride(
+              tier,
+              taskUnitPriceOverrides
+            )
+            if (override?.field === field) return override.price
+            return Number(tier.unitPrices[field] || 0)
+          },
         }))
       if (
         tiers.some((tier) => isTaskBreakdownTier(tier) && tier.constant > 0)

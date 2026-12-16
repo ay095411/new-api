@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { stripModelCardTags } from '@/lib/model-card-tags'
+
 import {
   ENDPOINT_TYPES,
   MODALITIES,
@@ -29,14 +31,20 @@ export type ConcreteModality = Exclude<ModalityFilterOption, 'all'>
 
 export type VendorAccent = {
   barClass: string
-  ringClass: string
+  outlineColor: string
+  glowColor: string
+  outlineClass: string
+  glowClass: string
   dotClass: string
   softBgClass: string
 }
 
 const DEFAULT_ACCENT: VendorAccent = {
   barClass: 'from-primary/70 via-primary/40 to-primary/70',
-  ringClass: 'hover:ring-primary/35',
+  outlineColor: 'color-mix(in oklab, var(--primary) 35%, transparent)',
+  glowColor: 'color-mix(in oklab, var(--primary) 25%, transparent)',
+  outlineClass: 'ring-primary/35',
+  glowClass: 'shadow-primary/25',
   dotClass: 'bg-primary',
   softBgClass: 'bg-primary/10 text-primary',
 }
@@ -46,7 +54,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     pattern: /openai|gpt|o[134]-|sora/i,
     accent: {
       barClass: 'from-emerald-500 via-teal-400 to-emerald-500',
-      ringClass: 'hover:ring-emerald-500/35',
+      outlineColor: '#00bb7f59',
+      glowColor: '#00bb7F40',
+      outlineClass: 'ring-emerald-500/35',
+      glowClass: 'shadow-emerald-500/25',
       dotClass: 'bg-emerald-500',
       softBgClass: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
     },
@@ -55,7 +66,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     pattern: /anthropic|claude/i,
     accent: {
       barClass: 'from-amber-500 via-orange-400 to-amber-500',
-      ringClass: 'hover:ring-amber-500/35',
+      outlineColor: '#f59e0b59',
+      glowColor: '#f59e0b40',
+      outlineClass: 'ring-amber-500/35',
+      glowClass: 'shadow-amber-500/25',
       dotClass: 'bg-amber-500',
       softBgClass: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
     },
@@ -64,7 +78,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     pattern: /google|gemini|vertex|veo|imagen/i,
     accent: {
       barClass: 'from-blue-500 via-cyan-400 to-indigo-500',
-      ringClass: 'hover:ring-blue-500/35',
+      outlineColor: '#3b82f659',
+      glowColor: '#3b82f640',
+      outlineClass: 'ring-blue-500/35',
+      glowClass: 'shadow-blue-500/25',
       dotClass: 'bg-blue-500',
       softBgClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',
     },
@@ -73,7 +90,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     pattern: /zhipu|glm|chatglm/i,
     accent: {
       barClass: 'from-blue-600 via-sky-500 to-cyan-400',
-      ringClass: 'hover:ring-blue-500/35',
+      outlineColor: '#3b82f659',
+      glowColor: '#3b82f640',
+      outlineClass: 'ring-blue-500/35',
+      glowClass: 'shadow-blue-500/25',
       dotClass: 'bg-blue-500',
       softBgClass: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',
     },
@@ -82,7 +102,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     pattern: /moonshot|kimi|baichuan|stepfun|01\.ai|yi-/i,
     accent: {
       barClass: 'from-teal-500 via-emerald-400 to-cyan-500',
-      ringClass: 'hover:ring-teal-500/35',
+      outlineColor: '#14b8a659',
+      glowColor: '#14b8a640',
+      outlineClass: 'ring-teal-500/35',
+      glowClass: 'shadow-teal-500/25',
       dotClass: 'bg-teal-500',
       softBgClass: 'bg-teal-500/10 text-teal-700 dark:text-teal-300',
     },
@@ -91,7 +114,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     pattern: /deepseek/i,
     accent: {
       barClass: 'from-indigo-500 via-blue-500 to-violet-500',
-      ringClass: 'hover:ring-indigo-500/35',
+      outlineColor: '#6366f159',
+      glowColor: '#6366f140',
+      outlineClass: 'ring-indigo-500/35',
+      glowClass: 'shadow-indigo-500/25',
       dotClass: 'bg-indigo-500',
       softBgClass: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300',
     },
@@ -100,7 +126,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     pattern: /qwen|alibaba|ali|wan|tongyi/i,
     accent: {
       barClass: 'from-cyan-500 via-sky-500 to-indigo-500',
-      ringClass: 'hover:ring-cyan-500/35',
+      outlineColor: '#06b6d459',
+      glowColor: '#06b6d440',
+      outlineClass: 'ring-cyan-500/35',
+      glowClass: 'shadow-cyan-500/25',
       dotClass: 'bg-cyan-500',
       softBgClass: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300',
     },
@@ -110,7 +139,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
       /kling|vidu|seedance|doubao|jimeng|hailuo|minimax|midjourney|mj|runway|luma/i,
     accent: {
       barClass: 'from-violet-500 via-fuchsia-500 to-purple-500',
-      ringClass: 'hover:ring-violet-500/35',
+      outlineColor: '#8b5cf659',
+      glowColor: '#8b5cf640',
+      outlineClass: 'ring-violet-500/35',
+      glowClass: 'shadow-violet-500/25',
       dotClass: 'bg-violet-500',
       softBgClass: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
     },
@@ -120,7 +152,10 @@ const VENDOR_ACCENTS: { pattern: RegExp; accent: VendorAccent }[] = [
     accent: {
       barClass:
         'from-slate-600 via-slate-400 to-slate-600 dark:from-slate-300 dark:via-slate-400 dark:to-slate-300',
-      ringClass: 'hover:ring-slate-500/35',
+      outlineColor: '#64748b59',
+      glowColor: '#64748b40',
+      outlineClass: 'ring-slate-500/35',
+      glowClass: 'shadow-slate-500/25',
       dotClass: 'bg-slate-500',
       softBgClass: 'bg-slate-500/10 text-slate-700 dark:text-slate-300',
     },
@@ -132,11 +167,10 @@ export function getVendorAccent(
   modelName?: string
 ): VendorAccent {
   const key = `${vendorName ?? ''} ${modelName ?? ''}`.trim()
-  if (!key) return DEFAULT_ACCENT
-  for (const entry of VENDOR_ACCENTS) {
-    if (entry.pattern.test(key)) return entry.accent
-  }
-  return DEFAULT_ACCENT
+  const accent =
+    VENDOR_ACCENTS.find((entry) => entry.pattern.test(key))?.accent ??
+    DEFAULT_ACCENT
+  return accent
 }
 
 const CHAT_ENDPOINTS: ReadonlySet<string> = new Set([
@@ -160,7 +194,7 @@ export function getModelSquareModality(model: PricingModel): ConcreteModality {
   const outputModalities = effective.output_modalities ?? []
   const schema = effective.billing_usage_schema
   const nameAndTags =
-    `${effective.model_name} ${effective.tags ?? ''}`.toLowerCase()
+    `${effective.model_name} ${stripModelCardTags(effective.tags)}`.toLowerCase()
 
   if (
     endpoints.includes(ENDPOINT_TYPES.OPENAI_VIDEO) ||

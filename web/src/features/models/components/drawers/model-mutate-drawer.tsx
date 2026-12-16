@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -36,7 +36,6 @@ import { ErrorState } from '@/components/error-state'
 import { JsonEditor } from '@/components/json-editor'
 import { LoadingState } from '@/components/loading-state'
 import { LobeIconField } from '@/components/lobe-icon-field'
-import { TagInput } from '@/components/tag-input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
@@ -64,6 +63,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { ModelPricingPanel } from '@/features/model-pricing/model-pricing-panel'
+import { formatModelCardTags } from '@/lib/model-card-tags'
 import {
   requireServerSuccess,
   createServerError,
@@ -82,6 +82,8 @@ import {
 } from '../../lib/model-form'
 import type { Model } from '../../types'
 import { ModelConnections } from '../model-connections'
+import { ColoredTagInput } from './colored-tag-input'
+import { ModelCardSpecFields } from './model-card-spec-fields'
 
 export function ModelMutateDrawer(props: {
   open: boolean
@@ -113,7 +115,11 @@ export function ModelMutateDrawer(props: {
     null
   )
   const [closeConfirm, setCloseConfirm] = useState(false)
-  const loadedKey = useRef('')
+  const [loadedKey, setLoadedKey] = useState('')
+  const formKey = currentRow?.id
+    ? `metadata:${currentRow.id}`
+    : `channel:${currentRow?.model_name ?? ''}`
+  const loadingMetadata = isEditing && loadedKey !== formKey
   const form = useForm({
     resolver: zodResolver(modelFormSchema),
     defaultValues: MODEL_FORM_DEFAULT_VALUES,
@@ -139,6 +145,7 @@ export function ModelMutateDrawer(props: {
       return response.data
     },
     enabled: props.open && isEditing,
+    staleTime: 0,
   })
   const savedModel = modelQuery.data ?? currentRow
 
@@ -161,13 +168,17 @@ export function ModelMutateDrawer(props: {
     if (!props.open) {
       form.reset(MODEL_FORM_DEFAULT_VALUES)
       setCreatedModel(null)
-      loadedKey.current = ''
+      setLoadedKey('')
       return
     }
-    const key = currentRow?.id
-      ? `metadata:${currentRow.id}`
-      : `channel:${currentRow?.model_name ?? ''}`
-    if (loadedKey.current === key || (isEditing && !modelQuery.data)) return
+    // Wait for this opening's detail request, then leave the draft alone on refetch.
+    if (loadedKey === formKey) return
+    if (
+      isEditing &&
+      (modelQuery.fetchStatus !== 'idle' || !modelQuery.isSuccess)
+    ) {
+      return
+    }
     form.reset(
       isEditing && modelQuery.data
         ? transformModelToFormDefaults(modelQuery.data)
@@ -176,8 +187,18 @@ export function ModelMutateDrawer(props: {
             model_name: currentRow?.model_name ?? '',
           }
     )
-    loadedKey.current = key
-  }, [props.open, currentRow, isEditing, modelQuery.data, form])
+    setLoadedKey(formKey)
+  }, [
+    props.open,
+    currentRow?.model_name,
+    formKey,
+    loadedKey,
+    isEditing,
+    modelQuery.data,
+    modelQuery.fetchStatus,
+    modelQuery.isSuccess,
+    form,
+  ])
 
   const save = useMutation({
     meta: { errorToast: false },
@@ -195,10 +216,9 @@ export function ModelMutateDrawer(props: {
       if (!response.success) {
         throw createServerError(response, t('Operation failed'))
       }
-      return response
+      return { response, submittedTags: payload.tags ?? '' }
     },
-    onSuccess: async (response) => {
-      form.reset(form.getValues())
+    onSuccess: async ({ response, submittedTags }) => {
       if (response.data?.id) {
         if (!currentRow?.id) {
           setCreatedModel({ source: props.currentRow, model: response.data })
@@ -213,6 +233,30 @@ export function ModelMutateDrawer(props: {
         queryClient.invalidateQueries({ queryKey: ['pricing'] }),
         queryClient.invalidateQueries({ queryKey: vendorsQueryKeys.all }),
       ])
+      // The update response echoes the request. Check the refreshed detail instead.
+      if (currentRow?.id) {
+        const detail = queryClient.getQueryState<Model>(
+          modelsQueryKeys.detail(currentRow.id)
+        )
+        if (detail?.status !== 'success' || detail.fetchStatus !== 'idle') {
+          form.setError('root.server', {
+            message: getServerErrorMessage(
+              detail?.error,
+              t('Failed to load model')
+            ),
+          })
+          return
+        }
+        if ((detail.data?.tags ?? '') !== submittedTags) {
+          form.setError('root.server', {
+            message: t(
+              'The saved tags or specifications differ from your changes. Your draft is still here.'
+            ),
+          })
+          return
+        }
+      }
+      form.reset(form.getValues())
       toast.success(t('Model metadata saved'))
       if (!pricingDirty) props.onOpenChange(false)
     },
@@ -290,14 +334,14 @@ export function ModelMutateDrawer(props: {
           </Tabs>
           {props.open && section === 'metadata' && (
             <>
-              {modelQuery.isError ? (
+              {loadingMetadata && modelQuery.isError ? (
                 <ErrorState
                   description={modelQuery.error.message}
                   onRetry={() => void modelQuery.refetch()}
                 />
               ) : null}
-              {isEditing && modelQuery.isPending && <LoadingState />}
-              {!modelQuery.isError && !(isEditing && modelQuery.isPending) && (
+              {!modelQuery.isError && loadingMetadata && <LoadingState />}
+              {!loadingMetadata && (
                 <Form {...form}>
                   <form
                     id='model-form'
@@ -354,6 +398,9 @@ export function ModelMutateDrawer(props: {
                                 {...field}
                               />
                             </FormControl>
+                            <FormDescription>
+                              {t('Shown in the model details view.')}
+                            </FormDescription>
                             <FormMessage />
                           </FormItem>
                         )}
@@ -410,24 +457,81 @@ export function ModelMutateDrawer(props: {
                       <FormField
                         control={form.control}
                         name='tags'
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>{t('Tags')}</FormLabel>
-                            <FormControl>
-                              <TagInput
-                                value={field.value || []}
-                                onChange={field.onChange}
-                                placeholder={t('Add tags...')}
-                              />
-                            </FormControl>
-                            <FormDescription>
-                              {t('Press Enter or comma to add tags')}
-                            </FormDescription>
-                            <FormMessage />
-                          </FormItem>
-                        )}
+                        render={({ field }) => {
+                          const watchedValues = form.watch()
+                          let encodedLength = 0
+                          try {
+                            encodedLength = [
+                              ...formatModelCardTags({
+                                tags: watchedValues.tags ?? [],
+                                tagColors: watchedValues.tagColors ?? [],
+                                duration: watchedValues.duration ?? '',
+                                images: watchedValues.images ?? '',
+                                audios: watchedValues.audios ?? '',
+                                videos: watchedValues.videos ?? '',
+                                resolutions: watchedValues.resolutions ?? [],
+                                pausedResolutions:
+                                  watchedValues.pausedResolutions ?? [],
+                                badges: watchedValues.badges ?? [],
+                                badgeColors: watchedValues.badgeColors ?? [],
+                                cornerBadge: watchedValues.cornerBadge ?? '',
+                                resolutionPrices:
+                                  watchedValues.resolutionPrices ?? '',
+                                priceNoteLeft:
+                                  watchedValues.priceNoteLeft ?? '',
+                                priceNoteCenter:
+                                  watchedValues.priceNoteCenter ?? '',
+                                priceNoteRight:
+                                  watchedValues.priceNoteRight ?? '',
+                                cardNotice: watchedValues.cardNotice ?? '',
+                              }),
+                            ].length
+                          } catch {
+                            encodedLength = 256
+                          }
+                          return (
+                            <FormItem>
+                              <FormLabel>{t('Tags')}</FormLabel>
+                              <FormControl>
+                                <ColoredTagInput
+                                  tags={field.value || []}
+                                  tagColors={watchedValues.tagColors || []}
+                                  onChange={(nextTags, nextColors) => {
+                                    field.onChange(nextTags)
+                                    form.setValue('tagColors', nextColors, {
+                                      shouldDirty: true,
+                                    })
+                                  }}
+                                  placeholder={t('Add tags...')}
+                                  disabled={field.disabled}
+                                />
+                              </FormControl>
+                              <FormDescription className='flex items-center justify-between gap-2'>
+                                <span>
+                                  {t(
+                                    'Press Enter or comma to add tags. Click a tag dot to choose its color.'
+                                  )}
+                                </span>
+                                <span
+                                  className={
+                                    encodedLength > 255
+                                      ? 'text-destructive shrink-0 font-mono text-xs'
+                                      : 'text-muted-foreground shrink-0 font-mono text-xs'
+                                  }
+                                >
+                                  {encodedLength <= 255
+                                    ? `${encodedLength}/255`
+                                    : '>255/255'}
+                                </span>
+                              </FormDescription>
+                              <FormMessage />
+                            </FormItem>
+                          )
+                        }}
                       />
                     </SideDrawerSection>
+
+                    <ModelCardSpecFields />
 
                     {/* Matching Configuration */}
                     <SideDrawerSection>
@@ -609,11 +713,7 @@ export function ModelMutateDrawer(props: {
                 <Button
                   form='model-form'
                   type='submit'
-                  disabled={
-                    isSubmitting ||
-                    modelQuery.isError ||
-                    (isEditing && modelQuery.isPending)
-                  }
+                  disabled={isSubmitting || loadingMetadata}
                 >
                   {isSubmitting ? t('Saving...') : t('Save metadata')}
                 </Button>

@@ -20,6 +20,7 @@ import { ArrowUpRight, ChevronDown, Play, Sparkles } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ColoredTagBadge } from '@/components/colored-tag-badge'
 import { CopyButton } from '@/components/copy-button'
 import { Button } from '@/components/ui/button'
 import {
@@ -28,6 +29,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui/collapsible'
 import { getLobeIcon } from '@/lib/lobe-icon'
+import { getModelCardBadges, parseModelCardTags } from '@/lib/model-card-tags'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
@@ -38,14 +40,12 @@ import {
   getCacheDiscountPercent,
   getModelSquareModality,
   getVendorAccent,
-  resolveEffectiveGroupInfo,
 } from '../lib/catalog-insights'
 import {
   getDynamicDisplayGroupRatio,
   getDynamicPriceUnitLabelKey,
   getDynamicPricingSummary,
 } from '../lib/dynamic-price'
-import { parseTags } from '../lib/filters'
 import { isTokenBasedModel } from '../lib/model-helpers'
 import { withBasePricing } from '../lib/plugin-pricing'
 import { formatPrice, formatRequestPrice } from '../lib/price'
@@ -87,14 +87,11 @@ function FlagshipSpotlightCard(props: {
   )
   const iconKey = props.model.icon || props.model.vendor_icon
   const modelIcon = iconKey ? getLobeIcon(iconKey, 24) : null
-  const tags = parseTags(props.model.tags).slice(0, 4)
+  const coloredBadges = getModelCardBadges(props.model.tags).slice(0, 6)
+  const { cardNotice } = parseModelCardTags(props.model.tags)
   const billingTime = useBillingTime(model.billing_expr)
   const currency = useSystemConfigStore((state) => state.config.currency)
   const tokenUnitLabel = props.tokenUnit === 'K' ? '1K' : '1M'
-  const effectiveGroupInfo = resolveEffectiveGroupInfo(
-    model,
-    props.selectedGroup
-  )
   const contextText = formatCompactTokenMetric(props.model.context_length)
   const cacheDiscountPct = getCacheDiscountPercent(model)
   const isTokenBased = isTokenBasedModel(model)
@@ -256,8 +253,9 @@ function FlagshipSpotlightCard(props: {
   return (
     <div
       className={cn(
-        'bg-card ring-foreground/12 relative flex h-full flex-col justify-between overflow-hidden rounded-xl ring-1 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg',
-        accent.ringClass
+        'bg-card ring-foreground/12 relative flex h-full flex-col overflow-hidden rounded-xl ring-1 ring-inset shadow-[0_0_14px_-4px]',
+        accent.outlineClass,
+        accent.glowClass
       )}
     >
       <div
@@ -312,19 +310,14 @@ function FlagshipSpotlightCard(props: {
           />
         </div>
 
-        <p className='text-muted-foreground line-clamp-3 text-xs leading-relaxed sm:text-sm'>
-          {props.model.description || t('No description available.')}
-        </p>
-
-        {tags.length > 0 && (
+        {coloredBadges.length > 0 && (
           <div className='flex flex-wrap gap-1.5'>
-            {tags.map((tag) => (
-              <span
-                key={tag}
-                className='bg-muted/70 text-muted-foreground rounded-md px-2 py-0.5 text-[11px] font-medium'
-              >
-                {tag}
-              </span>
+            {coloredBadges.map((tag) => (
+              <ColoredTagBadge
+                key={tag.label}
+                label={tag.label}
+                color={tag.color}
+              />
             ))}
           </div>
         )}
@@ -342,16 +335,6 @@ function FlagshipSpotlightCard(props: {
                   {contextText} ctx
                 </span>
               )}
-              {effectiveGroupInfo && (
-                <span
-                  className={cn(
-                    'rounded px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium',
-                    accent.softBgClass
-                  )}
-                >
-                  {effectiveGroupInfo.group} · x{effectiveGroupInfo.ratio}
-                </span>
-              )}
             </div>
           </div>
           <div className='bg-background/70 dark:bg-background/30 grid grid-cols-2 gap-4 px-3.5 py-3 sm:grid-cols-3'>
@@ -359,14 +342,15 @@ function FlagshipSpotlightCard(props: {
           </div>
         </div>
 
+        {cardNotice && (
+          <p className='bg-muted/25 text-muted-foreground rounded-lg border border-l-2 border-l-blue-500 px-3 py-1.5 text-xs [overflow-wrap:anywhere]'>
+            {cardNotice}
+          </p>
+        )}
+
         <div className='border-border/60 flex flex-wrap items-center justify-between gap-3 border-t pt-3'>
           <div className='min-w-[200px] flex-1'>
-            <ModelPerfBadge
-              perf={props.perf}
-              hideThroughputWhenEmpty={
-                modality === MODALITIES.VIDEO || modality === MODALITIES.IMAGE
-              }
-            />
+            <ModelPerfBadge perf={props.perf} />
           </div>
           <div className='flex items-center gap-2'>
             {canTryInPlayground && (

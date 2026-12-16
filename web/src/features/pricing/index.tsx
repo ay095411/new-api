@@ -236,8 +236,7 @@ export function Pricing() {
             backgroundImage:
               'radial-gradient(color-mix(in srgb, var(--foreground) 12%, transparent) 1px, transparent 1px)',
             backgroundSize: '20px 20px',
-            maskImage:
-              'linear-gradient(to bottom, black 15%, transparent 90%)',
+            maskImage: 'linear-gradient(to bottom, black 15%, transparent 90%)',
             WebkitMaskImage:
               'linear-gradient(to bottom, black 15%, transparent 90%)',
           }}
@@ -335,6 +334,7 @@ export function Pricing() {
                 if (!open) setSelectedModelName(null)
               }}
               model={selectedModel}
+              selectedGroup={groupFilter}
               groupRatio={groupRatio || {}}
               usableGroup={usableGroup || {}}
               endpointMap={

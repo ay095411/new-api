@@ -18,8 +18,10 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { z } from 'zod'
 
+import { parseResolutionPrices } from '@/features/pricing/lib/resolution-price'
+import { formatModelCardTags, parseModelCardTags } from '@/lib/model-card-tags'
+
 import type { Model } from '../types'
-import { parseModelTags as parseTagsFromUtils } from './model-utils'
 
 // ============================================================================
 // Model Form Schema
@@ -28,20 +30,62 @@ import { parseModelTags as parseTagsFromUtils } from './model-utils'
 /**
  * Model form validation schema
  */
-export const modelFormSchema = z.object({
-  id: z.number().optional(),
-  model_name: z.string().min(1, 'Model name is required'),
-  description: z.string().default(''),
-  icon: z.string().default(''),
-  tags: z.array(z.string()).default([]),
-  vendor_id: z.number(),
-  endpoints: z.string().default(''),
-  name_rule: z.number().min(0).max(3).default(0),
-  status: z.boolean().default(true),
-  sync_official: z.boolean().default(true),
-  enable_groups: z.array(z.string()).default([]),
-  quota_types: z.array(z.number()).default([]),
-})
+export const modelFormSchema = z
+  .object({
+    id: z.number().optional(),
+    model_name: z.string().min(1, 'Model name is required'),
+    description: z.string().default(''),
+    icon: z.string().default(''),
+    tags: z.array(z.string()).default([]),
+    tagColors: z.array(z.string()).default([]),
+    duration: z.string().default(''),
+    images: z.string().default(''),
+    audios: z.string().default(''),
+    videos: z.string().default(''),
+    resolutions: z.array(z.string()).default([]),
+    pausedResolutions: z.array(z.string()).default([]),
+    resolutionPrices: z.string().default(''),
+    badges: z.array(z.string()).default([]),
+    badgeColors: z.array(z.string()).default([]),
+    cornerBadge: z.string().default(''),
+    priceNoteLeft: z.string().default(''),
+    priceNoteCenter: z.string().default(''),
+    priceNoteRight: z.string().default(''),
+    cardNotice: z.string().default(''),
+    vendor_id: z.number(),
+    endpoints: z.string().default(''),
+    name_rule: z.number().min(0).max(3).default(0),
+    status: z.boolean().default(true),
+    sync_official: z.boolean().default(true),
+    enable_groups: z.array(z.string()).default([]),
+    quota_types: z.array(z.number()).default([]),
+  })
+  .refine(
+    (values) => {
+      try {
+        formatModelCardTags(values)
+        return true
+      } catch (error) {
+        if (error instanceof RangeError) return false
+        throw error
+      }
+    },
+    {
+      path: ['tags'],
+      message:
+        'Tags and model card specifications exceed the 255-character storage limit.',
+    }
+  )
+  .superRefine((values, ctx) => {
+    if (!values.resolutionPrices) return
+    const result = parseResolutionPrices(values.resolutionPrices)
+    if (result) return
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['resolutionPrices'],
+      message: 'Use resolution=price entries separated by commas.',
+    })
+  })
 
 export type ModelFormValues = z.infer<typeof modelFormSchema>
 
@@ -49,7 +93,7 @@ export const MODEL_FORM_DEFAULT_VALUES: ModelFormValues = {
   model_name: '',
   description: '',
   icon: '',
-  tags: [],
+  ...parseModelCardTags(),
   vendor_id: 0,
   endpoints: '',
   name_rule: 0,
@@ -84,12 +128,27 @@ export type VendorFormValues = z.infer<typeof vendorFormSchema>
  * Transform model to form default values
  */
 export function transformModelToFormDefaults(model: Model): ModelFormValues {
+  const parsed = parseModelCardTags(model.tags)
+  const tags = [...parsed.tags]
+  const tagColors = [...parsed.tagColors]
+  const seen = new Set(tags.map((tag) => tag.toLowerCase()))
+  for (let i = 0; i < parsed.badges.length; i++) {
+    const badge = parsed.badges[i].trim()
+    if (!badge || seen.has(badge.toLowerCase())) continue
+    seen.add(badge.toLowerCase())
+    tags.push(badge)
+    tagColors.push(parsed.badgeColors[i] ?? '')
+  }
   return {
     id: model.id,
     model_name: model.model_name,
     description: model.description || '',
     icon: model.icon || '',
-    tags: parseTagsFromUtils(model.tags),
+    ...parsed,
+    tags,
+    tagColors,
+    badges: [],
+    badgeColors: [],
     vendor_id: model.vendor_id ?? 0,
     endpoints: model.endpoints || '',
     name_rule: model.name_rule || 0,
@@ -111,7 +170,7 @@ export function transformFormDataToModelPayload(
     model_name: formData.model_name,
     description: formData.description || '',
     icon: formData.icon || '',
-    tags: formatTagsArray(formData.tags),
+    tags: formatModelCardTags(formData),
     vendor_id: formData.vendor_id,
     endpoints: formData.endpoints || '',
     name_rule: formData.name_rule,

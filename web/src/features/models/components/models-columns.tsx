@@ -20,6 +20,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ColoredTagBadge } from '@/components/colored-tag-badge'
 import { CopyButton } from '@/components/copy-button'
 import { BadgeListCell, TruncatedCell } from '@/components/data-table'
 import { StatusBadge } from '@/components/status-badge'
@@ -38,9 +39,10 @@ import { modelPricingDisplay } from '@/features/model-pricing/pricing'
 import { ModelPriceCell } from '@/features/pricing/components/model-price-cell'
 import { formatTimestampToDate } from '@/lib/format'
 import { getLobeIcon } from '@/lib/lobe-icon'
+import { getModelCardBadges } from '@/lib/model-card-tags'
 
 import { getNameRuleConfig } from '../constants'
-import { parseModelTags, formatEndpointsDisplay } from '../lib'
+import { formatEndpointsDisplay } from '../lib'
 import { getModelChannelState } from '../lib/model-utils'
 import type { Model, Vendor } from '../types'
 import { DataTableRowActions } from './data-table-row-actions'
@@ -253,8 +255,12 @@ export function useModelsColumns(
           <BadgeListCell
             expandable
             max={1}
-            items={parseModelTags(row.original.tags ?? '').map((tag) => (
-              <StatusBadge key={tag} label={tag} variant='neutral' size='sm' />
+            items={getModelCardBadges(row.original.tags ?? '').map((tag) => (
+              <ColoredTagBadge
+                key={tag.label}
+                label={tag.label}
+                color={tag.color}
+              />
             ))}
           />
         ),

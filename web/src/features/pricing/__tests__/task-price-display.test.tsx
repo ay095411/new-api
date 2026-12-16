@@ -100,6 +100,51 @@ const model: PricingModel = {
 }
 const clients: QueryClient[] = []
 
+it('shows the full description and estimator in the initial three-tab overview', () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(client)
+  client.setQueryData(['perf-metrics', model.model_name], {
+    data: {
+      summary: { success_rate: 90, avg_tps: 0, avg_latency_ms: 2000 },
+      series: [
+        { ts: 3600, success_rate: 95 },
+        { ts: 7200, success_rate: 98 },
+      ],
+    },
+  })
+  render(
+    <QueryClientProvider client={client}>
+      <ModelDetailsContent
+        model={{ ...model, description: 'Detail line one\nDetail line two' }}
+        groupRatio={{ default: 1 }}
+        usableGroup={{}}
+        endpointMap={{}}
+        autoGroups={[]}
+        priceRate={1}
+        usdExchangeRate={1}
+        tokenUnit='M'
+      />
+    </QueryClientProvider>
+  )
+  expect(screen.getByText('Detail line one Detail line two')).toHaveClass(
+    'whitespace-pre-wrap'
+  )
+  expect(screen.getByRole('tablist', { name: 'Model details' })).toHaveClass(
+    'grid-cols-3'
+  )
+  expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  expect(screen.queryByRole('tab', { name: 'Estimator' })).toBeNull()
+  expect(screen.getByLabelText('Cost estimator')).toBeVisible()
+  expect(
+    screen.getByText('Latest hourly success rate').parentElement
+  ).toHaveTextContent('98.00%')
+})
+
 it('shows nested task conditions and prices in detail and group tables without ambiguous log matches', () => {
   vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
   const client = new QueryClient({
@@ -147,7 +192,9 @@ it('shows nested task conditions and prices in detail and group tables without a
   expect(
     screen.getAllByText(/resolution: 768P · Outside these times:/).length
   ).toBeGreaterThan(0)
-  expect(screen.getByText('$0.072 – $0.15')).toBeVisible()
+  expect(screen.getByText('0.072 – 0.15/s')).toBeVisible()
+  expect(screen.getByText('$0.072 / s')).toBeVisible()
+  expect(screen.getByText('$0.15 / s')).toBeVisible()
   expect(screen.getAllByText('$0.24').length).toBeGreaterThan(0)
   expect(screen.queryByText('Matched')).not.toBeInTheDocument()
 })
@@ -213,13 +260,14 @@ it.each([false, true])(
         />
       </QueryClientProvider>
     )
+    const pricing = within(screen.getByRole('region', { name: 'Pricing' }))
     await act(() => i18next.changeLanguage('zhCN'))
-    expect(screen.getAllByText('图片生成单价')).toHaveLength(2)
-    expect(screen.getAllByText(configured ? '/ 张' : '张')).toHaveLength(2)
+    expect(pricing.getAllByText('图片生成单价')).toHaveLength(2)
+    expect(pricing.getAllByText(configured ? '/ 张' : '张')).toHaveLength(2)
     expect(screen.queryByText('image_count')).not.toBeInTheDocument()
     if (configured) {
-      expect(screen.getByText('$0.2')).toBeVisible()
-      expect(screen.getByText('$0.4')).toBeVisible()
+      expect(pricing.getByText('$0.2')).toBeVisible()
+      expect(pricing.getByText('$0.4')).toBeVisible()
     }
   }
 )
@@ -326,19 +374,20 @@ it('shows one standard task price and a localized group price without duplicate 
       />
     </QueryClientProvider>
   )
+  const pricing = within(screen.getByRole('region', { name: 'Pricing' }))
   expect(
-    screen.getAllByText('Song generation unit price', { exact: false })
+    pricing.getAllByText('Song generation unit price', { exact: false })
   ).toHaveLength(2)
   expect(screen.queryByText('Tiered price table')).not.toBeInTheDocument()
   expect(screen.queryByText('Dynamic Pricing')).not.toBeInTheDocument()
-  expect(screen.queryByText('music')).not.toBeInTheDocument()
-  expect(screen.getByText('$0.22')).toBeVisible()
-  expect(screen.getByText('$0.44')).toBeVisible()
+  expect(pricing.queryByText('music')).not.toBeInTheDocument()
+  expect(pricing.getByText('$0.22')).toBeVisible()
+  expect(pricing.getByText('$0.44')).toBeVisible()
   await act(() => i18next.changeLanguage('zhCN'))
-  expect(screen.getAllByText('生成歌曲单价', { exact: false })).toHaveLength(2)
+  expect(pricing.getAllByText('生成歌曲单价', { exact: false })).toHaveLength(2)
   await act(() => i18next.changeLanguage('fr'))
   expect(
-    screen.getAllByText('Song generation unit price', { exact: false })
+    pricing.getAllByText('Song generation unit price', { exact: false })
   ).toHaveLength(2)
 })
 
