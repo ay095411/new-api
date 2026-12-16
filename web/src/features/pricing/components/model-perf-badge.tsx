@@ -204,7 +204,13 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
                 .join(',')
             : undefined
         }
-        className='flex h-2 min-w-0 items-center gap-0.5'
+        className={cn(
+          'grid h-2 min-w-0 items-center gap-0.5 rounded-sm',
+          hasSamples && 'bg-muted/80 dark:bg-muted/50'
+        )}
+        style={{
+          gridTemplateColumns: `repeat(${STATUS_SAMPLE_LIMIT}, minmax(0, 1fr))`,
+        }}
       >
         {hasSamples ? (
           statusSamples.map((sample) => {
@@ -215,7 +221,7 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
                 aria-hidden
                 title={sampleLabel}
                 className={cn(
-                  'h-full min-w-0 flex-1 rounded-sm opacity-90 transition-opacity duration-150 hover:opacity-100',
+                  'h-full min-w-0 rounded-sm opacity-90 transition-opacity duration-150 hover:opacity-100',
                   getSuccessRateDotClass(sample.success_rate)
                 )}
               />
@@ -225,7 +231,7 @@ export const ModelPerfBadge = memo(function ModelPerfBadge(
           <span
             aria-hidden
             data-testid='perf-empty-strip'
-            className='bg-muted/80 dark:bg-muted/50 h-full w-full rounded-sm'
+            className='bg-muted/80 dark:bg-muted/50 col-span-full h-full w-full rounded-sm'
           />
         )}
       </div>

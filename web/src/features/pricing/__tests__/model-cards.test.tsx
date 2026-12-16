@@ -198,10 +198,16 @@ describe('model cards', () => {
       name: 'Success rate',
     })
     expect(statusStrip).toHaveAttribute('data-series', '100,0')
+    expect(statusStrip).toHaveClass('grid')
+    expect(statusStrip).toHaveStyle({
+      gridTemplateColumns: 'repeat(24, minmax(0, 1fr))',
+    })
     const bars = [...statusStrip.children]
     expect(bars).toHaveLength(2)
     expect(bars[0]).toHaveClass('bg-emerald-500', 'h-full')
+    expect(bars[0]).not.toHaveClass('flex-1')
     expect(bars[1]).toHaveClass('bg-red-500', 'h-full')
+    expect(bars[1]).not.toHaveClass('flex-1')
   })
 
   it('shows matching status dot and text severity colour when availability is critical or degraded', () => {
