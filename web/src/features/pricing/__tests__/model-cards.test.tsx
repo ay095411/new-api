@@ -827,6 +827,10 @@ describe('model cards', () => {
     expect(
       screen.getByText('Verified').closest('[title="Verified"]')
     ).toHaveClass('rounded-bl-lg', 'right-0', 'top-0', 'border-b', 'border-l')
+    expect(
+      screen.getByRole('heading', { name: 'example-model' }).parentElement
+        ?.parentElement
+    ).not.toHaveClass('pr-32')
     expect(screen.getByText('Short notice')).toBeVisible()
     expect(screen.getByText('Left')).toBeVisible()
     expect(screen.getByText('Middle')).toBeVisible()

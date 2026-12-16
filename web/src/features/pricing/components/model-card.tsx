@@ -933,13 +933,13 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         </div>
       )}
 
-      <CardHeader className='flex flex-col items-stretch gap-2 pt-0.5'>
-        <div
-          className={cn(
-            'flex w-full min-w-0 items-center justify-between gap-2',
-            card.cornerBadge && 'pr-32'
-          )}
-        >
+      <CardHeader
+        className={cn(
+          'flex flex-col items-stretch gap-2',
+          card.cornerBadge ? 'pt-2.5' : 'pt-0.5'
+        )}
+      >
+        <div className='flex w-full min-w-0 items-center justify-between gap-2'>
           <div className='flex min-w-0 flex-1 items-center gap-2'>
             {modelIcon && (
               <div
