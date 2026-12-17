@@ -217,3 +217,75 @@ it('omits the specification section when no card specifications are configured',
   expect(screen.queryByText('Specification')).not.toBeInTheDocument()
   expect(screen.queryByText('Supported resolutions')).not.toBeInTheDocument()
 })
+
+it('hides unsupported plugin resolutions from detail breakdown and group pricing tables', () => {
+  const fullSchema = {
+    resolution: {
+      enum: [
+        '480p',
+        '720p',
+        '1080p',
+        '1440p',
+        '2160p',
+        '2k',
+        '4k',
+        '540p',
+        '768p',
+        '8k',
+      ],
+      description: { en: 'Output video resolution' },
+    },
+    video_count: {
+      type: 'number' as const,
+      unit: 'count' as const,
+      unitLabel: { en: 'video' },
+      description: { en: 'Video generation unit price' },
+    },
+  }
+  const tags = formatModelCardTags({
+    tags: [],
+    duration: '',
+    images: '',
+    audios: '',
+    videos: '',
+    resolutions: ['720p', '1080p'],
+    badges: [],
+  })
+
+  // Case 1: visual editor saved all 10 enum branches.
+  renderDetails({
+    ...specModel,
+    model_name: 'vidu-q4',
+    tags,
+    billing_usage_schema: fullSchema,
+    billing_expr:
+      'u("resolution") == "480p" ? tier("480p", u("video_count") * 0.88) : u("resolution") == "720p" ? tier("720p", u("video_count") * 0.88) : u("resolution") == "1080p" ? tier("1080p", u("video_count") * 0.99) : u("resolution") == "1440p" ? tier("1440p", u("video_count") * 0.88) : u("resolution") == "2160p" ? tier("2160p", u("video_count") * 0.88) : u("resolution") == "2k" ? tier("2k", u("video_count") * 0.88) : u("resolution") == "4k" ? tier("4k", u("video_count") * 0.88) : u("resolution") == "540p" ? tier("540p", u("video_count") * 0.88) : u("resolution") == "768p" ? tier("768p", u("video_count") * 0.88) : tier("8k", u("video_count") * 0.88)',
+  })
+
+  const pricing = within(screen.getByRole('region', { name: 'Pricing' }))
+  expect(pricing.getAllByText(/720p/).length).toBeGreaterThan(0)
+  expect(pricing.getAllByText(/1080p/).length).toBeGreaterThan(0)
+  expect(pricing.getAllByText('$0.88/video').length).toBeGreaterThan(0)
+  expect(pricing.getAllByText('$0.99/video').length).toBeGreaterThan(0)
+  for (const hidden of ['480p', '1440p', '2160p', '2k', '4k', '540p', '768p', '8k']) {
+    expect(pricing.queryByText(new RegExp(`\\b${hidden}\\b`))).toBeNull()
+  }
+
+  cleanup()
+
+  // Case 2: compact fallback expression against the same 10-value plugin schema.
+  renderDetails({
+    ...specModel,
+    model_name: 'vidu-q4',
+    tags,
+    billing_usage_schema: fullSchema,
+    billing_expr:
+      'u("resolution") == "1080p" ? tier("1080p", u("video_count") * 0.99) : tier("720p", u("video_count") * 0.88)',
+  })
+
+  const compactPricing = within(screen.getByRole('region', { name: 'Pricing' }))
+  expect(compactPricing.getAllByText(/720p/).length).toBeGreaterThan(0)
+  expect(compactPricing.getAllByText(/1080p/).length).toBeGreaterThan(0)
+  expect(compactPricing.queryByText('Other cases')).toBeNull()
+  expect(compactPricing.queryByText(/480p|1440p|2160p|4k|8k/)).toBeNull()
+})

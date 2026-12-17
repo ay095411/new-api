@@ -93,6 +93,8 @@ type DynamicPricingBreakdownProps = {
    */
   compact?: boolean
   usageSchema?: BillingUsageSchema
+  /** Restricts task resolution breakdown rows to configured supported resolutions. */
+  configuredResolutions?: readonly string[]
   /** Configured per-resolution prices that replace matching task tier unit prices. */
   taskUnitPriceOverrides?: Map<string, number>
   taskPriceOptions?: Pick<
@@ -298,6 +300,7 @@ export function DynamicPricingBreakdown({
   hideCacheColumns = false,
   compact = false,
   usageSchema,
+  configuredResolutions,
   taskUnitPriceOverrides,
   taskPriceOptions,
   usageFacts,
@@ -322,7 +325,11 @@ export function DynamicPricingBreakdown({
   const { tiers, ruleGroups } = useMemo(() => {
     const split = splitBillingExprAndRequestRules(expr)
     const parsedTiers = usageSchema
-      ? getTaskPricingDisplayTiers(split.billingExpr, usageSchema)
+      ? getTaskPricingDisplayTiers(
+          split.billingExpr,
+          usageSchema,
+          configuredResolutions
+        )
       : parseTiersFromExpr(split.billingExpr)
     let parsedRules =
       requestRules != null
@@ -344,7 +351,7 @@ export function DynamicPricingBreakdown({
       tiers: parsedTiers,
       ruleGroups: parsedRules || [],
     }
-  }, [expr, usageSchema, requestRules])
+  }, [expr, usageSchema, configuredResolutions, requestRules])
 
   const hasTiers = tiers.length > 0
   const hasRules = ruleGroups.length > 0

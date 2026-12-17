@@ -1553,13 +1553,18 @@ function ProviderGroupPricingSection(
     }
     return types
   }, [props.model, t])
-  const resolutionOverrides = useMemo(() => {
-    const card = parseModelCardTags(props.model.tags ?? '')
-    return getResolutionPriceOverrides(
-      card.resolutionPrices,
-      props.model.resolution_prices
-    )
-  }, [props.model.tags, props.model.resolution_prices])
+  const cardSpecs = useMemo(
+    () => parseModelCardTags(props.model.tags ?? ''),
+    [props.model.tags]
+  )
+  const resolutionOverrides = useMemo(
+    () =>
+      getResolutionPriceOverrides(
+        cardSpecs.resolutionPrices,
+        props.model.resolution_prices
+      ),
+    [cardSpecs.resolutionPrices, props.model.resolution_prices]
+  )
 
   if (availableGroups.length === 0) {
     return (
@@ -1586,7 +1591,8 @@ function ProviderGroupPricingSection(
     const baseDynamicTiers = props.model.billing_usage_schema
       ? getTaskPricingDisplayTiers(
           props.model.billing_expr,
-          props.model.billing_usage_schema
+          props.model.billing_usage_schema,
+          cardSpecs.resolutions
         )
       : getDynamicPricingTiers(props.model)
     const dynamicTiers = baseDynamicTiers.map((tier) => {
@@ -1964,13 +1970,18 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   // The group pricing tabs list a model-level base price beside the plugin
   // prices.
   const baseModel = useMemo(() => withBasePricing(props.model), [props.model])
-  const resolutionOverrides = useMemo(() => {
-    const card = parseModelCardTags(baseModel.tags ?? '')
-    return getResolutionPriceOverrides(
-      card.resolutionPrices,
-      baseModel.resolution_prices
-    )
-  }, [baseModel.tags, baseModel.resolution_prices])
+  const cardSpecs = useMemo(
+    () => parseModelCardTags(baseModel.tags ?? ''),
+    [baseModel.tags]
+  )
+  const resolutionOverrides = useMemo(
+    () =>
+      getResolutionPriceOverrides(
+        cardSpecs.resolutionPrices,
+        baseModel.resolution_prices
+      ),
+    [cardSpecs.resolutionPrices, baseModel.resolution_prices]
+  )
 
   const isDynamic =
     baseModel.billing_mode === 'tiered_expr' && Boolean(baseModel.billing_expr)
@@ -1978,7 +1989,8 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   const simpleTaskPricing = hasSimpleTaskPricing(baseModel)
   const taskTiers = getTaskPricingDisplayTiers(
     baseModel.billing_expr,
-    baseModel.billing_usage_schema
+    baseModel.billing_usage_schema,
+    cardSpecs.resolutions
   )
   const showBasePrices =
     !baseModel.billing_usage_schema ||
@@ -2044,6 +2056,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
                 modelName={baseModel.model_name}
                 billingExpr={baseModel.billing_expr}
                 usageSchema={baseModel.billing_usage_schema}
+                configuredResolutions={cardSpecs.resolutions}
                 taskUnitPriceOverrides={resolutionOverrides}
                 taskPriceOptions={{
                   showRechargePrice,
