@@ -134,19 +134,36 @@ export function canvasCapabilityForModel(
   return byName ?? byEndpoint
 }
 
-/** Keep the dedicated token, otherwise fall back to any usable one. */
-export function pickCanvasToken(
+/** Ensure the handed-over gateway key always carries the standard `sk-` prefix. */
+export function normalizeCanvasApiKey(rawKey: string): string {
+  const trimmed = rawKey.trim()
+  if (!trimmed) return ''
+  return trimmed.startsWith('sk-') ? trimmed : `sk-${trimmed}`
+}
+
+/** Return all active, unexpired tokens with the dedicated canvas token first. */
+export function getUsableCanvasTokens(
   tokens: readonly ApiKey[],
   nowSeconds: number
-): ApiKey | undefined {
+): ApiKey[] {
   const usable = tokens.filter(
     (token) =>
       token.status === 1 &&
       (token.expired_time === -1 || token.expired_time > nowSeconds)
   )
-  return (
-    usable.find((token) => token.name.trim() === CANVAS_TOKEN_NAME) ?? usable[0]
-  )
+  return [...usable].sort((a, b) => {
+    const aDedicated = a.name.trim() === CANVAS_TOKEN_NAME ? 0 : 1
+    const bDedicated = b.name.trim() === CANVAS_TOKEN_NAME ? 0 : 1
+    return aDedicated - bDedicated
+  })
+}
+
+/** Keep the dedicated token, otherwise fall back to any usable one. */
+export function pickCanvasToken(
+  tokens: readonly ApiKey[],
+  nowSeconds: number
+): ApiKey | undefined {
+  return getUsableCanvasTokens(tokens, nowSeconds)[0]
 }
 
 export function buildCanvasChannel(input: {
@@ -155,6 +172,7 @@ export function buildCanvasChannel(input: {
   tokenName: string
   apiKey: string
   group: string
+  modelLimits?: readonly string[]
   models: readonly PricingModel[]
 }): CanvasChannel {
   const models = new Map<string, CanvasChannelModel>()
@@ -162,9 +180,14 @@ export function buildCanvasChannel(input: {
   // every model. An empty group means the site never told us which one to use.
   const group = input.group.trim()
   const filterByGroup = group !== '' && group !== 'auto'
+  const allowedModels =
+    input.modelLimits && input.modelLimits.length > 0
+      ? new Set(input.modelLimits.map((name) => name.trim()).filter(Boolean))
+      : null
   for (const model of input.models) {
     const name = model.model_name
     if (!name || models.has(name)) continue
+    if (allowedModels && !allowedModels.has(name)) continue
     const groups = model.enable_groups ?? []
     if (filterByGroup && groups.length > 0 && !groups.includes(group)) {
       continue
@@ -187,6 +210,8 @@ export function buildCanvasChannel(input: {
       a.name.localeCompare(b.name)
   )
 
+  const apiKey = normalizeCanvasApiKey(input.apiKey)
+
   return {
     id: CANVAS_CHANNEL_ID,
     name: input.channelName,
@@ -195,10 +220,10 @@ export function buildCanvasChannel(input: {
       {
         id: CANVAS_GROUP_ID,
         name: input.tokenName,
-        apiKey: input.apiKey,
+        apiKey,
         // The canvas shows "已保存，输入新密钥可替换" only when this flag is
         // set; without it the freshly handed-over key looks unfilled.
-        hasApiKey: Boolean(input.apiKey),
+        hasApiKey: Boolean(apiKey),
         models: sorted,
       },
     ],

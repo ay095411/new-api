@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { createApiKey, fetchTokenKey, getApiKeys } from '@/features/keys/api'
@@ -54,20 +55,29 @@ const pricingModels = [
     quota_type: 0,
     model_ratio: 1,
     completion_ratio: 1,
-    enable_groups: [],
+    enable_groups: ['default', 'vip'],
     supported_endpoint_types: ['image-generation'],
   },
   {
     id: 2,
+    model_name: 'wan-3.0',
+    quota_type: 0,
+    model_ratio: 1,
+    completion_ratio: 1,
+    enable_groups: ['vip'],
+    supported_endpoint_types: ['openai-video'],
+  },
+  {
+    id: 3,
     model_name: 'deepseek-chat',
     quota_type: 0,
     model_ratio: 1,
     completion_ratio: 1,
-    enable_groups: [],
+    enable_groups: ['default'],
     supported_endpoint_types: ['openai'],
   },
   {
-    id: 3,
+    id: 4,
     model_name: 'text-embedding-3',
     quota_type: 0,
     model_ratio: 1,
@@ -125,10 +135,15 @@ beforeEach(() => {
   vi.mocked(getPricing).mockResolvedValue({
     success: true,
     data: pricingModels,
+    usable_group: {
+      default: { desc: 'Default', ratio: 1 },
+      vip: { desc: 'VIP', ratio: 0.5 },
+    },
   } as unknown as Awaited<ReturnType<typeof getPricing>>)
+  // Backend /api/token/:id/key returns the raw token body without `sk-`.
   vi.mocked(fetchTokenKey).mockResolvedValue({
     success: true,
-    data: { key: 'sk-canvas' },
+    data: { key: 'raw-canvas-key' },
   })
   Object.defineProperty(window, 'location', {
     configurable: true,
@@ -141,28 +156,40 @@ afterEach(() => {
 })
 
 describe('CanvasLauncher', () => {
-  test('reuses an existing canvas token and hands the channel to the setup page', async () => {
+  test('lets the user choose an API key and prepends sk- when handing off to setup', async () => {
+    const user = userEvent.setup()
     vi.mocked(getApiKeys).mockResolvedValue(
-      tokenList([canvasToken({ id: 11 })])
+      tokenList([
+        canvasToken({ id: 10, name: 'VIP Video', group: 'vip' }),
+        canvasToken({ id: 11, name: '画布', group: 'default' }),
+      ])
     )
-    vi.mocked(createApiKey).mockResolvedValue({ success: true, message: '' })
 
     render(<CanvasLauncher />)
 
+    const dedicatedOption = await screen.findByRole('radio', { name: /画布/ })
+    expect(dedicatedOption).toHaveAttribute('aria-checked', 'true')
+    expect(replace).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('radio', { name: /VIP Video/ }))
+    await user.click(screen.getByRole('button', { name: 'Sync & open canvas' }))
+
     await waitFor(() => expect(replace).toHaveBeenCalled())
     expect(createApiKey).not.toHaveBeenCalled()
-    expect(fetchTokenKey).toHaveBeenCalledWith(11)
+    expect(fetchTokenKey).toHaveBeenCalledWith(10)
 
     const channel = readChannelFromRedirect()
     expect(channel.baseUrl).toBe('https://api.example.com')
-    expect(channel.groups[0].apiKey).toBe('sk-canvas')
-    // Only the endpoints the canvas can drive survive.
-    expect(
-      channel.groups[0].models.map((model: { name: string }) => model.name)
-    ).toEqual(['gpt-image-2', 'deepseek-chat'])
+    expect(channel.groups[0].name).toBe('VIP Video')
+    expect(channel.groups[0].apiKey).toBe('sk-raw-canvas-key')
+    expect(channel.groups[0].models).toEqual([
+      { name: 'gpt-image-2', capability: 'image', scriptId: 'openai-image' },
+      { name: 'wan-3.0', capability: 'video', scriptId: 'navo-videos' },
+    ])
   })
 
-  test('creates the token first when the user has none usable, then reads it back', async () => {
+  test('creates a dedicated canvas key on demand and syncs it after confirmation', async () => {
+    const user = userEvent.setup()
     vi.mocked(getApiKeys)
       .mockResolvedValueOnce(tokenList([]))
       .mockResolvedValueOnce(tokenList([canvasToken({ id: 12 })]))
@@ -170,16 +197,61 @@ describe('CanvasLauncher', () => {
 
     render(<CanvasLauncher />)
 
-    await waitFor(() => expect(replace).toHaveBeenCalled())
-    // The create endpoint only acknowledges the write, so the token has to be
-    // read back from the list before its plaintext key can be fetched.
+    const syncButton = await screen.findByRole('button', {
+      name: 'Sync & open canvas',
+    })
+    expect(syncButton).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Create canvas key' }))
+    expect(await screen.findByRole('radio', { name: /画布/ })).toHaveAttribute(
+      'aria-checked',
+      'true'
+    )
     expect(createApiKey).toHaveBeenCalledTimes(1)
-    expect(getApiKeys).toHaveBeenCalledTimes(2)
+
+    await user.click(syncButton)
+    await waitFor(() => expect(replace).toHaveBeenCalled())
     expect(fetchTokenKey).toHaveBeenCalledWith(12)
-    expect(readChannelFromRedirect().groups[0].apiKey).toBe('sk-canvas')
+    expect(readChannelFromRedirect().groups[0].apiKey).toBe('sk-raw-canvas-key')
+  })
+
+  test('supports pasting a manual key without calling fetchTokenKey', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getApiKeys).mockResolvedValue(tokenList([]))
+
+    render(<CanvasLauncher />)
+
+    await user.click(
+      await screen.findByRole('tab', { name: 'Enter key manually' })
+    )
+    await user.type(screen.getByLabelText('API Key'), 'custom-manual-secret')
+    await user.click(screen.getByRole('button', { name: 'Sync & open canvas' }))
+
+    await waitFor(() => expect(replace).toHaveBeenCalled())
+    expect(fetchTokenKey).not.toHaveBeenCalled()
+    expect(createApiKey).not.toHaveBeenCalled()
+    expect(readChannelFromRedirect().groups[0].apiKey).toBe(
+      'sk-custom-manual-secret'
+    )
+  })
+
+  test('opens the canvas directly without overwriting existing setup', async () => {
+    const user = userEvent.setup()
+    vi.mocked(getApiKeys).mockResolvedValue(
+      tokenList([canvasToken({ id: 11 })])
+    )
+
+    render(<CanvasLauncher />)
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Open canvas directly' })
+    )
+    expect(replace).toHaveBeenCalledWith('https://canvas.example.com/')
+    expect(fetchTokenKey).not.toHaveBeenCalled()
   })
 
   test('explains the failure instead of redirecting when the token cannot be read', async () => {
+    const user = userEvent.setup()
     vi.mocked(getApiKeys).mockResolvedValue(
       tokenList([canvasToken({ id: 13 })])
     )
@@ -190,10 +262,13 @@ describe('CanvasLauncher', () => {
 
     render(<CanvasLauncher />)
 
-    expect(
-      await screen.findByText('Could not prepare the canvas')
-    ).toBeVisible()
-    expect(screen.getByText('key unavailable')).toBeVisible()
+    await user.click(
+      await screen.findByRole('button', { name: 'Sync & open canvas' })
+    )
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'key unavailable'
+    )
     expect(replace).not.toHaveBeenCalled()
   })
 

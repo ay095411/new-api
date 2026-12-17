@@ -27,6 +27,8 @@ import {
   buildCanvasChannel,
   canvasCapabilityOf,
   encodeCanvasPayload,
+  getUsableCanvasTokens,
+  normalizeCanvasApiKey,
   pickCanvasToken,
   resolveCanvasSetupUrl,
 } from '../lib/channel-payload'
@@ -121,6 +123,27 @@ describe('pickCanvasToken', () => {
     expect(pickCanvasToken([token({ name: 'forever' })], now)?.name).toBe(
       'forever'
     )
+  })
+
+  test('lists all usable tokens with the dedicated canvas token first', () => {
+    const usable = getUsableCanvasTokens(
+      [
+        token({ id: 1, name: 'disabled', status: 2 }),
+        token({ id: 2, name: 'general' }),
+        token({ id: 3, name: '画布' }),
+        token({ id: 4, name: 'expired', expired_time: now - 10 }),
+      ],
+      now
+    )
+    expect(usable.map((item) => item.id)).toEqual([3, 2])
+  })
+})
+
+describe('normalizeCanvasApiKey', () => {
+  test('prepends sk- to raw backend keys and keeps existing prefixes intact', () => {
+    expect(normalizeCanvasApiKey('abc123')).toBe('sk-abc123')
+    expect(normalizeCanvasApiKey('  sk-abc123  ')).toBe('sk-abc123')
+    expect(normalizeCanvasApiKey('   ')).toBe('')
   })
 })
 
@@ -272,6 +295,23 @@ describe('buildCanvasChannel', () => {
     // The canvas only shows "已保存，输入新密钥可替换" when this flag is set.
     expect(channel.groups[0].hasApiKey).toBe(true)
     expect(channel.groups[0].name).toBe('画布')
+  })
+
+  test('normalizes raw keys without sk- prefix and respects token model limits', () => {
+    const channel = buildCanvasChannel({
+      ...base,
+      apiKey: 'raw-token-body',
+      modelLimits: ['gpt-image-2'],
+      models: [
+        pricingModel('gpt-image-2', ['image-generation']),
+        pricingModel('deepseek-chat', ['openai']),
+      ],
+    })
+
+    expect(channel.groups[0].apiKey).toBe('sk-raw-token-body')
+    expect(channel.groups[0].models.map((model) => model.name)).toEqual([
+      'gpt-image-2',
+    ])
   })
 
   test('returns no models when the site serves none the canvas can call', () => {
