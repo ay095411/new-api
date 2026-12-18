@@ -289,3 +289,110 @@ it('hides unsupported plugin resolutions from detail breakdown and group pricing
   expect(compactPricing.queryByText('Other cases')).toBeNull()
   expect(compactPricing.queryByText(/480p|1440p|2160p|4k|8k/)).toBeNull()
 })
+
+it('shows the Docs tab only when has_doc is true and loads markdown documentation on demand', async () => {
+  const user = userEvent.setup()
+  const getMock = vi
+    .spyOn(api, 'get')
+    .mockImplementation(async (url: string) => {
+      if (url === '/api/pricing/doc') {
+        return {
+          data: {
+            success: true,
+            data: {
+              model_name: 'wan-3.0',
+              doc: '### Parameters\n\n| Field | Type |\n| --- | --- |\n| `resolution` | string |\n',
+            },
+          },
+        }
+      }
+      return { data: { data: { groups: [] } } }
+    })
+
+  // Without has_doc: 3-tab layout and no Docs tab.
+  const withoutDocClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(withoutDocClient)
+  const { rerender } = render(
+    <QueryClientProvider client={withoutDocClient}>
+      <ModelDetailsContent
+        model={{ ...specModel, has_doc: false }}
+        groupRatio={{ default: 1 }}
+        usableGroup={{ default: { desc: '', ratio: 1 } }}
+        endpointMap={{}}
+        autoGroups={[]}
+        priceRate={1}
+        usdExchangeRate={1}
+        tokenUnit='M'
+      />
+    </QueryClientProvider>
+  )
+  expect(screen.queryByRole('tab', { name: 'Docs' })).toBeNull()
+  expect(screen.getByRole('tablist', { name: 'Model details' })).toHaveClass(
+    'grid-cols-3'
+  )
+
+  // With has_doc: 4-tab layout; doc is fetched only when user opens Docs tab.
+  rerender(
+    <QueryClientProvider client={withoutDocClient}>
+      <ModelDetailsContent
+        model={{ ...specModel, has_doc: true }}
+        groupRatio={{ default: 1 }}
+        usableGroup={{ default: { desc: '', ratio: 1 } }}
+        endpointMap={{}}
+        autoGroups={[]}
+        priceRate={1}
+        usdExchangeRate={1}
+        tokenUnit='M'
+      />
+    </QueryClientProvider>
+  )
+  expect(screen.getByRole('tablist', { name: 'Model details' })).toHaveClass(
+    'grid-cols-4'
+  )
+  expect(getMock).not.toHaveBeenCalledWith(
+    '/api/pricing/doc',
+    expect.anything()
+  )
+
+  await user.click(screen.getByRole('tab', { name: 'Docs' }))
+  expect(await screen.findByText('Parameters')).toBeVisible()
+  expect(screen.getByText('resolution')).toBeVisible()
+  expect(getMock).toHaveBeenCalledWith('/api/pricing/doc', {
+    params: { model: 'wan-3.0' },
+  })
+
+  const rawDoc =
+    '### Parameters\n\n| Field | Type |\n| --- | --- |\n| `resolution` | string |'
+  getMock.mockImplementation(async (url: string) => {
+    if (url === '/api/pricing/doc') {
+      return {
+        data: {
+          success: true,
+          data: { model_name: 'wan-3.0', doc: rawDoc },
+        },
+      }
+    }
+    return { data: { data: { groups: [] } } }
+  })
+  withoutDocClient.clear()
+  rerender(
+    <QueryClientProvider client={withoutDocClient}>
+      <ModelDetailsContent
+        model={{ ...specModel, has_doc: true }}
+        groupRatio={{ default: 1 }}
+        usableGroup={{ default: { desc: '', ratio: 1 } }}
+        endpointMap={{}}
+        autoGroups={[]}
+        priceRate={1}
+        usdExchangeRate={1}
+        tokenUnit='M'
+      />
+    </QueryClientProvider>
+  )
+  await user.click(screen.getByRole('tab', { name: 'Docs' }))
+  await screen.findByText('Parameters')
+  await user.click(screen.getByRole('button', { name: 'Copy Markdown' }))
+  expect(await navigator.clipboard.readText()).toBe(rawDoc)
+})

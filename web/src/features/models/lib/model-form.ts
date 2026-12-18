@@ -27,6 +27,12 @@ import type { Model } from '../types'
 // Model Form Schema
 // ============================================================================
 
+export const MAX_MODEL_DOC_BYTES = 65535
+
+function utf8ByteLength(value: string): number {
+  return new TextEncoder().encode(value).length
+}
+
 /**
  * Model form validation schema
  */
@@ -35,6 +41,12 @@ export const modelFormSchema = z
     id: z.number().optional(),
     model_name: z.string().min(1, 'Model name is required'),
     description: z.string().default(''),
+    doc: z
+      .string()
+      .default('')
+      .refine((value) => utf8ByteLength(value) <= MAX_MODEL_DOC_BYTES, {
+        message: 'Model documentation exceeds the maximum length limit.',
+      }),
     icon: z.string().default(''),
     tags: z.array(z.string()).default([]),
     tagColors: z.array(z.string()).default([]),
@@ -93,6 +105,7 @@ export type ModelFormValues = z.infer<typeof modelFormSchema>
 export const MODEL_FORM_DEFAULT_VALUES: ModelFormValues = {
   model_name: '',
   description: '',
+  doc: '',
   icon: '',
   ...parseModelCardTags(),
   vendor_id: 0,
@@ -144,6 +157,7 @@ export function transformModelToFormDefaults(model: Model): ModelFormValues {
     id: model.id,
     model_name: model.model_name,
     description: model.description || '',
+    doc: model.doc || '',
     icon: model.icon || '',
     ...parsed,
     tags,
@@ -170,6 +184,7 @@ export function transformFormDataToModelPayload(
     id: formData.id,
     model_name: formData.model_name,
     description: formData.description || '',
+    doc: formData.doc || '',
     icon: formData.icon || '',
     tags: formatModelCardTags(formData),
     vendor_id: formData.vendor_id,

@@ -39,7 +39,7 @@ import {
   Tag,
   Timer,
 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ColoredTagBadge } from '@/components/colored-tag-badge'
@@ -129,6 +129,7 @@ import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
 import { ModelCostEstimator } from './model-cost-estimator'
 import { ModelDetailsApi } from './model-details-api'
+import { ModelDetailsDoc } from './model-details-doc'
 import { ModelDetailsPerformance } from './model-details-performance'
 
 // ----------------------------------------------------------------------------
@@ -1938,14 +1939,15 @@ function ProviderGroupPricingSection(
   )
 }
 
-const TAB_VALUES = ['overview', 'performance', 'api'] as const
-type TabValue = (typeof TAB_VALUES)[number]
+const BASE_TAB_VALUES = ['overview', 'performance', 'api'] as const
+type TabValue = (typeof BASE_TAB_VALUES)[number] | 'doc'
 
 const TAB_META: Record<
   TabValue,
   { icon: React.ComponentType<{ className?: string }>; labelKey: string }
 > = {
   overview: { icon: Info, labelKey: 'Overview' },
+  doc: { icon: FileText, labelKey: 'Docs' },
   performance: { icon: HeartPulse, labelKey: 'Performance' },
   api: { icon: Code2, labelKey: 'API' },
 }
@@ -1997,20 +1999,32 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
     simpleTaskPricing ||
     taskTiers.length === 0
 
+  const hasDoc = Boolean(props.model.has_doc)
+  const visibleTabs: TabValue[] = hasDoc
+    ? ['overview', 'doc', 'performance', 'api']
+    : [...BASE_TAB_VALUES]
+  const [activeTab, setActiveTab] = useState<TabValue>('overview')
+  const resolvedTab: TabValue =
+    activeTab === 'doc' && !hasDoc ? 'overview' : activeTab
+
   return (
     <div className='@container/details space-y-4'>
       <ModelHeader model={props.model} onTryModel={props.onTryModel} />
 
       <Tabs
         key={props.model.model_name}
-        defaultValue='overview'
+        value={resolvedTab}
+        onValueChange={(value) => setActiveTab(value as TabValue)}
         className='gap-4'
       >
         <TabsList
           aria-label={t('Model details')}
-          className='bg-muted/60 grid w-full grid-cols-3 gap-1 rounded-xl p-1 group-data-horizontal/tabs:h-auto'
+          className={cn(
+            'bg-muted/60 grid w-full gap-1 rounded-xl p-1 group-data-horizontal/tabs:h-auto',
+            hasDoc ? 'grid-cols-4' : 'grid-cols-3'
+          )}
         >
-          {TAB_VALUES.map((value) => {
+          {visibleTabs.map((value) => {
             const Icon = TAB_META[value].icon
             return (
               <TabsTrigger
@@ -2085,6 +2099,15 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
             usdExchangeRate={props.usdExchangeRate}
           />
         </TabsContent>
+
+        {hasDoc && (
+          <TabsContent value='doc' className='outline-none'>
+            <ModelDetailsDoc
+              modelName={props.model.model_name}
+              enabled={resolvedTab === 'doc'}
+            />
+          </TabsContent>
+        )}
 
         <TabsContent value='performance' className='outline-none'>
           <ModelDetailsPerformance model={props.model} />

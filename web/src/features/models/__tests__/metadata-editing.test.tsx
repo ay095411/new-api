@@ -908,4 +908,73 @@ describe('metadata editing', () => {
     )
     client.clear()
   })
+
+  it('edits, previews, and saves model parameter documentation', async () => {
+    const stored = {
+      ...model,
+      doc: '## Intro\n\nExisting notes',
+    }
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/vendors/') {
+        return { data: { success: true, data: { items: [] } } }
+      }
+      if (url === `/api/models/${model.id}`) {
+        return { data: { success: true, data: stored } }
+      }
+      return { data: { success: true, data: [], vendors: [] } }
+    })
+    const put = vi
+      .spyOn(api, 'put')
+      .mockImplementation(async (_url, payload: unknown) => {
+        const body = payload as { doc?: string }
+        stored.doc = body.doc ?? ''
+        return { data: { success: true, data: { ...stored } } }
+      })
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    })
+    const onOpenChange = vi.fn()
+    render(
+      <QueryClientProvider client={client}>
+        <ModelsProvider>
+          <ModelMutateDrawer
+            open
+            onOpenChange={onOpenChange}
+            currentRow={{ ...stored, doc: '' }}
+          />
+        </ModelsProvider>
+      </QueryClientProvider>
+    )
+
+    const editor = await screen.findByLabelText('Parameter documentation')
+    await waitFor(() =>
+      expect(editor).toHaveValue('## Intro\n\nExisting notes')
+    )
+
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole('button', { name: 'Insert parameter table' })
+    )
+    expect((editor as HTMLTextAreaElement).value).toContain('### 参数说明')
+
+    await user.click(screen.getByRole('tab', { name: 'Preview' }))
+    expect(screen.getByText('Existing notes')).toBeVisible()
+    expect(screen.getByText('resolution')).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Save metadata' }))
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/api/models/',
+        expect.objectContaining({
+          id: model.id,
+          doc: expect.stringContaining('### 参数说明'),
+        }),
+        { skipBusinessError: true, skipErrorHandler: true }
+      )
+    )
+    client.clear()
+  })
 })

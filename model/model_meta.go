@@ -18,6 +18,9 @@ const (
 	NameRuleSuffix
 )
 
+// MaxModelDocBytes keeps model documentation within MySQL TEXT capacity (64 KiB - 1).
+const MaxModelDocBytes = 65535
+
 type ModelSquareState string
 
 const (
@@ -36,6 +39,7 @@ type Model struct {
 	Id                 int            `json:"id"`
 	ModelName          string         `json:"model_name" gorm:"size:128;not null;uniqueIndex:uk_model_name_delete_at,priority:1"`
 	Description        string         `json:"description,omitempty" gorm:"type:text"`
+	Doc                string         `json:"doc,omitempty" gorm:"type:text"`
 	Icon               string         `json:"icon,omitempty" gorm:"type:varchar(128)"`
 	Tags               string         `json:"tags,omitempty" gorm:"type:varchar(255)"`
 	VendorID           int            `json:"vendor_id,omitempty" gorm:"index"`
@@ -97,6 +101,25 @@ func resolveModelMetadata(records []Model, names []string) map[string]*Model {
 		}
 	}
 	return resolved
+}
+
+// GetModelDocByName resolves the active documentation text for a concrete model
+// using the same metadata precedence (exact, prefix, suffix, contains) as pricing.
+func GetModelDocByName(modelName string) (string, error) {
+	modelName = strings.TrimSpace(modelName)
+	if modelName == "" {
+		return "", nil
+	}
+	var records []Model
+	if err := DB.Select("id", "model_name", "doc", "name_rule", "status").Find(&records).Error; err != nil {
+		return "", err
+	}
+	resolved := resolveModelMetadata(records, []string{modelName})
+	meta := resolved[modelName]
+	if meta == nil || meta.Status != 1 {
+		return "", nil
+	}
+	return meta.Doc, nil
 }
 
 // FillModelSquareStates applies the same metadata policy as the public catalog
@@ -265,7 +288,7 @@ func (mi *Model) Update() error {
 		}
 		mi.UpdatedTime = common.GetTimestamp()
 		return tx.Model(&Model{}).Where("id = ?", mi.Id).
-			Select("model_name", "description", "icon", "tags", "vendor_id", "endpoints", "status", "sync_official", "name_rule", "updated_time").Updates(mi).Error
+			Select("model_name", "description", "doc", "icon", "tags", "vendor_id", "endpoints", "status", "sync_official", "name_rule", "updated_time").Updates(mi).Error
 	})
 }
 

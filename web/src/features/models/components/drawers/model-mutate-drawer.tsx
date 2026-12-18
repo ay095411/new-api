@@ -84,6 +84,7 @@ import type { Model } from '../../types'
 import { ModelConnections } from '../model-connections'
 import { ColoredTagInput } from './colored-tag-input'
 import { ModelCardSpecFields } from './model-card-spec-fields'
+import { ModelDocEditor } from './model-doc-editor'
 
 export function ModelMutateDrawer(props: {
   open: boolean
@@ -231,6 +232,7 @@ export function ModelMutateDrawer(props: {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: modelsQueryKeys.all }),
         queryClient.invalidateQueries({ queryKey: ['pricing'] }),
+        queryClient.invalidateQueries({ queryKey: ['pricing-doc'] }),
         queryClient.invalidateQueries({ queryKey: vendorsQueryKeys.all }),
       ])
       // The update response echoes the request. Check the refreshed detail instead.
@@ -534,6 +536,37 @@ export function ModelMutateDrawer(props: {
                     </SideDrawerSection>
 
                     <ModelCardSpecFields />
+
+                    {/* Parameter Documentation */}
+                    <SideDrawerSection>
+                      <div className='space-y-1'>
+                        <h3 className='text-sm font-semibold'>
+                          {t('Parameter documentation')}
+                        </h3>
+                        <p className='text-muted-foreground text-xs'>
+                          {t(
+                            'Shown as a standalone documentation tab in model details. Leave blank to hide the tab.'
+                          )}
+                        </p>
+                      </div>
+
+                      <FormField
+                        control={form.control}
+                        name='doc'
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormControl>
+                              <ModelDocEditor
+                                value={field.value ?? ''}
+                                onChange={field.onChange}
+                                disabled={field.disabled}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </SideDrawerSection>
 
                     {/* Matching Configuration */}
                     <SideDrawerSection>

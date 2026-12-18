@@ -710,3 +710,166 @@ func TestSetupLoginDoesNotTouchPasswordWhenPasswordFieldOmitted(t *testing.T) {
 	require.NoError(t, db.First(&stored, user.Id).Error)
 	assert.Equal(t, hashedPassword, stored.Password)
 }
+
+func TestModelDocumentationEndpointsAndPersistence(t *testing.T) {
+	originalGroups := setting.UserUsableGroups2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(originalGroups))
+	})
+
+	for _, dialect := range []struct{ kind, env string }{{"sqlite", ""}, {"mysql", "TEST_MYSQL_DSN"}, {"postgres", "TEST_POSTGRES_DSN"}} {
+		t.Run(dialect.kind, func(t *testing.T) {
+			if dialect.env != "" && os.Getenv(dialect.env) == "" {
+				t.Skip("set " + dialect.env + " to run this database")
+			}
+			var db *gorm.DB
+			if dialect.kind == "sqlite" {
+				db = setupModelListControllerTestDB(t)
+			} else {
+				db = modelManagementDB(t, dialect.kind, os.Getenv(dialect.env))
+			}
+			// Verify repeated AutoMigrate idempotency after adding doc column.
+			require.NoError(t, db.AutoMigrate(&model.Option{}, &model.Model{}))
+			require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Public"}`))
+			require.NoError(t, db.Create(&[]model.Ability{
+				{Model: "vidu-q4", Group: "default", ChannelId: 1, Enabled: true},
+				{Model: "vidu-pro", Group: "default", ChannelId: 1, Enabled: true},
+				{Model: "private-video", Group: "internal", ChannelId: 1, Enabled: true},
+			}).Error)
+			model.InvalidatePricingCache()
+			t.Cleanup(model.InvalidatePricingCache)
+
+			// 1. Create model with documentation via CreateModelMeta.
+			docMarkdown := "## Parameters\n\n| Field | Type | Required |\n| --- | --- | --- |\n| `resolution` | string | Yes |\n"
+			createBody, err := common.Marshal(map[string]any{
+				"model_name": "vidu-q4",
+				"doc":        docMarkdown,
+				"status":     1,
+				"name_rule":  model.NameRuleExact,
+			})
+			require.NoError(t, err)
+			createRec := httptest.NewRecorder()
+			createCtx, _ := gin.CreateTestContext(createRec)
+			createCtx.Request = httptest.NewRequest(http.MethodPost, "/api/models/", strings.NewReader(string(createBody)))
+			createCtx.Request.Header.Set("Content-Type", "application/json")
+			CreateModelMeta(createCtx)
+			require.Equal(t, http.StatusOK, createRec.Code)
+			var createdResp struct {
+				Success bool        `json:"success"`
+				Data    model.Model `json:"data"`
+			}
+			require.NoError(t, common.Unmarshal(createRec.Body.Bytes(), &createdResp))
+			require.True(t, createdResp.Success)
+			require.NotZero(t, createdResp.Data.Id)
+			assert.Equal(t, docMarkdown, createdResp.Data.Doc)
+
+			// 2. Create prefix rule doc and private model doc.
+			require.NoError(t, db.Create(&model.Model{
+				ModelName: "vidu-",
+				Doc:       "Prefix shared doc",
+				Status:    1,
+				NameRule:  model.NameRulePrefix,
+			}).Error)
+			require.NoError(t, db.Create(&model.Model{
+				ModelName: "private-video",
+				Doc:       "Secret internal doc",
+				Status:    1,
+				NameRule:  model.NameRuleExact,
+			}).Error)
+			model.InvalidatePricingCache()
+
+			// 3. Reject oversized documentation on create and update.
+			oversizedBody, err := common.Marshal(map[string]any{
+				"id":         createdResp.Data.Id,
+				"model_name": "vidu-q4",
+				"doc":        strings.Repeat("a", model.MaxModelDocBytes+1),
+				"status":     1,
+				"name_rule":  model.NameRuleExact,
+			})
+			require.NoError(t, err)
+			overRec := httptest.NewRecorder()
+			overCtx, _ := gin.CreateTestContext(overRec)
+			overCtx.Request = httptest.NewRequest(http.MethodPut, "/api/models/", strings.NewReader(string(oversizedBody)))
+			overCtx.Request.Header.Set("Content-Type", "application/json")
+			UpdateModelMeta(overCtx)
+			require.Equal(t, http.StatusBadRequest, overRec.Code)
+
+			// 4. List endpoint strips doc payload while single detail returns full doc.
+			listRec := httptest.NewRecorder()
+			listCtx, _ := gin.CreateTestContext(listRec)
+			listCtx.Request = httptest.NewRequest(http.MethodGet, "/api/models/?p=1&page_size=20", nil)
+			GetAllModelsMeta(listCtx)
+			require.Equal(t, http.StatusOK, listRec.Code)
+			assert.NotContains(t, listRec.Body.String(), "Prefix shared doc")
+			assert.NotContains(t, listRec.Body.String(), "## Parameters")
+
+			detailRec := httptest.NewRecorder()
+			detailCtx, _ := gin.CreateTestContext(detailRec)
+			detailCtx.Params = gin.Params{{Key: "id", Value: fmt.Sprintf("%d", createdResp.Data.Id)}}
+			detailCtx.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/models/%d", createdResp.Data.Id), nil)
+			GetModelMeta(detailCtx)
+			require.Equal(t, http.StatusOK, detailRec.Code)
+			var detailResp struct {
+				Success bool        `json:"success"`
+				Data    model.Model `json:"data"`
+			}
+			require.NoError(t, common.Unmarshal(detailRec.Body.Bytes(), &detailResp))
+			assert.Equal(t, docMarkdown, detailResp.Data.Doc)
+
+			// 5. Status-only update preserves doc.
+			statusRec := httptest.NewRecorder()
+			statusCtx, _ := gin.CreateTestContext(statusRec)
+			statusCtx.Request = httptest.NewRequest(http.MethodPut, "/api/models/?status_only=true", strings.NewReader(fmt.Sprintf(`{"id":%d,"status":1}`, createdResp.Data.Id)))
+			statusCtx.Request.Header.Set("Content-Type", "application/json")
+			UpdateModelMeta(statusCtx)
+			require.Equal(t, http.StatusOK, statusRec.Code)
+			var afterStatus model.Model
+			require.NoError(t, db.First(&afterStatus, createdResp.Data.Id).Error)
+			assert.Equal(t, docMarkdown, afterStatus.Doc)
+
+			// 6. Public /api/pricing exposes has_doc without embedding the full text.
+			pricingRec := httptest.NewRecorder()
+			pricingCtx, _ := gin.CreateTestContext(pricingRec)
+			pricingCtx.Request = httptest.NewRequest(http.MethodGet, "/api/pricing", nil)
+			GetPricing(pricingCtx)
+			require.Equal(t, http.StatusOK, pricingRec.Code)
+			assert.NotContains(t, pricingRec.Body.String(), "## Parameters")
+			var pricingResp struct {
+				Data []model.Pricing `json:"data"`
+			}
+			require.NoError(t, common.Unmarshal(pricingRec.Body.Bytes(), &pricingResp))
+			byName := pricingByModelName(pricingResp.Data)
+			assert.True(t, byName["vidu-q4"].HasDoc)
+			assert.True(t, byName["vidu-pro"].HasDoc)
+			assert.NotContains(t, byName, "private-video")
+
+			// 7. On-demand /api/pricing/doc serves exact & prefix docs and blocks private/missing models.
+			type docPayload struct {
+				ModelName string `json:"model_name"`
+				Doc       string `json:"doc"`
+			}
+			exactDoc := modelSquareData[docPayload](t, GetPricingModelDoc, "/api/pricing/doc?model=vidu-q4", "")
+			assert.Equal(t, docMarkdown, exactDoc.Doc)
+			prefixDoc := modelSquareData[docPayload](t, GetPricingModelDoc, "/api/pricing/doc?model=vidu-pro", "")
+			assert.Equal(t, "Prefix shared doc", prefixDoc.Doc)
+
+			// Guest cannot read private-video doc.
+			deniedRec := httptest.NewRecorder()
+			deniedCtx, _ := gin.CreateTestContext(deniedRec)
+			deniedCtx.Request = httptest.NewRequest(http.MethodGet, "/api/pricing/doc?model=private-video", nil)
+			GetPricingModelDoc(deniedCtx)
+			require.Equal(t, http.StatusNotFound, deniedRec.Code)
+
+			// Authorized group member can read private-video doc.
+			privateDoc := modelSquareData[docPayload](t, GetPricingModelDoc, "/api/pricing/doc?model=private-video", "internal")
+			assert.Equal(t, "Secret internal doc", privateDoc.Doc)
+
+			// Empty model query returns 400.
+			badRec := httptest.NewRecorder()
+			badCtx, _ := gin.CreateTestContext(badRec)
+			badCtx.Request = httptest.NewRequest(http.MethodGet, "/api/pricing/doc", nil)
+			GetPricingModelDoc(badCtx)
+			require.Equal(t, http.StatusBadRequest, badRec.Code)
+		})
+	}
+}

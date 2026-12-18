@@ -71,6 +71,11 @@ func listModelsMeta(c *gin.Context, keyword, vendor string) {
 		modelsMeta = filtered[start:end]
 	}
 
+	for _, metadata := range modelsMeta {
+		if metadata != nil {
+			metadata.Doc = ""
+		}
+	}
 	vendorCounts, _ := model.GetVendorModelCounts()
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(modelsMeta)
@@ -112,6 +117,10 @@ func CreateModelMeta(c *gin.Context) {
 	}
 	if m.ModelName == "" {
 		common.ApiErrorT(c, "Model name cannot be empty")
+		return
+	}
+	if len(m.Doc) > model.MaxModelDocBytes {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Model documentation exceeds the maximum length limit."))
 		return
 	}
 	if err := model.ValidateMetadataValues(model.MetadataValues{Endpoints: m.Endpoints, Status: m.Status, NameRule: m.NameRule}); err != nil {
@@ -164,6 +173,10 @@ func UpdateModelMeta(c *gin.Context) {
 	} else {
 		if strings.TrimSpace(m.ModelName) == "" {
 			common.ApiErrorT(c, "Model name cannot be empty")
+			return
+		}
+		if len(m.Doc) > model.MaxModelDocBytes {
+			common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Model documentation exceeds the maximum length limit."))
 			return
 		}
 		if err := model.ValidateMetadataValues(model.MetadataValues{Endpoints: m.Endpoints, Status: m.Status, NameRule: m.NameRule}); err != nil {
