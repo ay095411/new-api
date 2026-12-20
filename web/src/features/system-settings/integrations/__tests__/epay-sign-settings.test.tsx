@@ -32,6 +32,10 @@ type PaymentValues = PaymentProps['defaultValues']
 
 const defaults: PaymentValues = {
   PayAddress: 'https://pay.example.com',
+  XunhuEnabled: false,
+  XunhuFeePercent: 1.6,
+  XunhuAppID: '',
+  XunhuAppSecret: '',
   EpayId: '1001',
   EpayKey: '',
   EpaySignType: 'MD5',
@@ -195,5 +199,42 @@ describe('Epay signature type', () => {
       })
     )
     expect(request).toHaveBeenCalledTimes(1)
+  })
+})
+it('saves XunhuPay credentials before enabling Alipay and clears the input', async () => {
+  const request = vi
+    .spyOn(api, 'put')
+    .mockResolvedValue({ data: { success: true } })
+  const user = await openEpayTab()
+  await user.click(screen.getByRole('tab', { name: 'Alipay' }))
+  await user.type(screen.getByLabelText('AppID'), ' merchant ')
+  const secret = screen.getByLabelText('AppSecret')
+  expect(secret).toHaveAttribute('type', 'password')
+  await user.type(secret, ' fixture-secret ')
+  await user.click(screen.getByRole('switch', { name: 'Enable Alipay' }))
+  await user.click(screen.getByRole('button', { name: 'Save all settings' }))
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(3))
+  expect(request.mock.calls.map((call) => call[1])).toEqual([
+    { key: 'payment_setting.xunhu_app_id', value: 'merchant' },
+    { key: 'payment_setting.xunhu_app_secret', value: 'fixture-secret' },
+    { key: 'payment_setting.xunhu_enabled', value: true },
+  ])
+  await waitFor(() => expect(secret).toHaveValue(''))
+})
+it('stores a zero Alipay fee without overwriting the saved secret', async () => {
+  const request = vi
+    .spyOn(api, 'put')
+    .mockResolvedValue({ data: { success: true } })
+  const user = await openEpayTab()
+  await user.click(screen.getByRole('tab', { name: 'Alipay' }))
+  const rate = screen.getByRole('spinbutton', { name: 'Processing fee (%)' })
+  expect(rate).toHaveValue(1.6)
+  await user.clear(rate)
+  await user.type(rate, '0')
+  await user.click(screen.getByRole('button', { name: 'Save all settings' }))
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+  expect(request.mock.calls[0][1]).toEqual({
+    key: 'payment_setting.xunhu_fee_percent',
+    value: 0,
   })
 })

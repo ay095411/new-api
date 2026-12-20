@@ -98,6 +98,7 @@ export function getPaymentIcon(
   }
 
   switch (paymentType) {
+    case PAYMENT_TYPES.XUNHU:
     case PAYMENT_TYPES.ALIPAY:
       return (
         <IconAlipay

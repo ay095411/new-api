@@ -30,6 +30,24 @@ export async function getPricing(): Promise<PricingData> {
   return res.data
 }
 
+export interface PricingUpdate {
+  id: string
+  model_name: string
+  category: 'models' | 'prices'
+  publishDate: string
+  unit?: 'request' | 'image'
+  before?: number
+  after?: number
+}
+
+export async function getPricingUpdates() {
+  const res = await api.get<{ success: boolean; data: PricingUpdate[] }>(
+    '/api/pricing',
+    { params: { view: 'updates' } }
+  )
+  return res.data
+}
+
 export type ModelDocResponse = {
   success: boolean
   message?: string

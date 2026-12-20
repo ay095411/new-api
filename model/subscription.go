@@ -580,6 +580,14 @@ func refreshSubscriptionUserGroupCache(userId int, operation string) {
 // expectedPaymentProvider guards against cross-gateway callback attacks (empty skips the check).
 // actualPaymentMethod updates the order's PaymentMethod to reflect the real payment type used (empty skips update).
 func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedPaymentProvider string, actualPaymentMethod string) error {
+	return completeSubscriptionOrder(tradeNo, providerPayload, expectedPaymentProvider, actualPaymentMethod, decimal.Zero)
+}
+
+func CompleteXunhuSubscription(tradeNo, transactionID string, paid decimal.Decimal) error {
+	return completeSubscriptionOrder(tradeNo, transactionID, PaymentProviderXunhu, PaymentMethodXunhuAlipay, paid)
+}
+
+func completeSubscriptionOrder(tradeNo, providerPayload, expectedPaymentProvider, actualPaymentMethod string, paid decimal.Decimal) error {
 	if tradeNo == "" {
 		return errors.New("tradeNo is empty")
 	}
@@ -598,6 +606,9 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 			return ErrSubscriptionOrderNotFound
 		}
 		if expectedPaymentProvider != "" && order.PaymentProvider != expectedPaymentProvider {
+			return ErrPaymentMethodMismatch
+		}
+		if order.PaymentProvider == PaymentProviderXunhu && (order.TradeNo != tradeNo || order.PaymentMethod != actualPaymentMethod || !paid.IsPositive() || !decimal.NewFromFloat(order.Money).Equal(paid)) {
 			return ErrPaymentMethodMismatch
 		}
 		if order.Status == common.TopUpStatusSuccess {
@@ -644,6 +655,9 @@ func CompleteSubscriptionOrder(tradeNo string, providerPayload string, expectedP
 		logPlanTitle = plan.Title
 		logMoney = order.Money
 		logPaymentMethod = order.PaymentMethod
+		if order.PaymentMethod == PaymentMethodXunhuAlipay {
+			logPaymentMethod = "Alipay"
+		}
 		return nil
 	})
 	if err != nil {
@@ -679,6 +693,9 @@ func upsertSubscriptionTopUpTx(tx *gorm.DB, order *SubscriptionOrder) error {
 				CreateTime:    order.CreateTime,
 				CompleteTime:  now,
 				Status:        common.TopUpStatusSuccess,
+			}
+			if order.PaymentProvider == PaymentProviderXunhu {
+				topup.PaymentProvider = order.PaymentProvider
 			}
 			return tx.Create(&topup).Error
 		}

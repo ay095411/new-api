@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Link } from '@tanstack/react-router'
-import { Loader2, LogIn, KeyRound } from 'lucide-react'
+import { Loader2, LogIn, KeyRound, LockKeyhole, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -41,10 +41,10 @@ import { login, wechatLoginByCode } from '@/features/auth/api'
 import { LegalConsent } from '@/features/auth/components/legal-consent'
 import { OAuthProviders } from '@/features/auth/components/oauth-providers'
 import { WeChatLoginDialog } from '@/features/auth/components/wechat-login-dialog'
-import { resolveWeChatQrCodeUrl } from '@/features/auth/lib/oauth'
 import { loginFormSchema } from '@/features/auth/constants'
 import { useAuthRedirect } from '@/features/auth/hooks/use-auth-redirect'
 import { useTurnstile } from '@/features/auth/hooks/use-turnstile'
+import { resolveWeChatQrCodeUrl } from '@/features/auth/lib/oauth'
 import { beginPasskeyLogin, finishPasskeyLogin } from '@/features/auth/passkey'
 import {
   requestPasskeyAssertion,
@@ -345,7 +345,10 @@ export function UserAuthForm({
               name='username'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('Username or Email')}</FormLabel>
+                  <FormLabel>
+                    <UserRound aria-hidden className='text-primary size-4' />
+                    {t('Username or Email')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       placeholder={t('Enter your username or email')}
@@ -365,7 +368,13 @@ export function UserAuthForm({
               render={({ field }) => (
                 <FormItem>
                   <div className='flex items-center justify-between gap-2'>
-                    <FormLabel>{t('Password')}</FormLabel>
+                    <FormLabel>
+                      <LockKeyhole
+                        aria-hidden
+                        className='text-primary size-4'
+                      />
+                      {t('Password')}
+                    </FormLabel>
                     <Link
                       to='/forgot-password'
                       className='text-muted-foreground hover:text-primary text-xs font-medium underline-offset-4 hover:underline sm:text-sm'
@@ -375,6 +384,7 @@ export function UserAuthForm({
                   </div>
                   <FormControl>
                     <PasswordInput
+                      className='[&_input]:pe-12'
                       placeholder={t('Enter password')}
                       autoComplete='current-password'
                       {...field}

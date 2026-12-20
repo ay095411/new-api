@@ -95,6 +95,26 @@ function renderDetails(model: PricingModel) {
   )
 }
 
+it('keeps the category illustration decorative and long documentation tabs readable on narrow screens', () => {
+  renderDetails({ ...specModel, has_doc: true })
+  const title = screen.getByRole('heading', {
+    level: 1,
+    name: specModel.model_name,
+  })
+  expect(title.closest('header')).toHaveAttribute('data-modality', 'video')
+  expect(
+    title.closest('header')?.querySelector('.catalog-illustration')
+  ).toHaveAttribute('aria-hidden', 'true')
+  expect(screen.getByRole('tablist', { name: 'Model details' })).toHaveClass(
+    'grid-cols-2',
+    '@md/details:grid-cols-4'
+  )
+  expect(screen.getByRole('tab', { name: 'Performance' })).toHaveClass(
+    'whitespace-normal',
+    'wrap-anywhere'
+  )
+})
+
 afterEach(() => {
   cleanup()
   clients.forEach((client) => client.clear())
@@ -121,7 +141,9 @@ it('shows the configured card specifications only with the values that were conf
   expect(spec.getByLabelText('Corner badge: 官方中转')).toHaveTextContent(
     '官方中转'
   )
-  expect(spec.getByText('Card notice').parentElement).toHaveTextContent('4~30秒')
+  expect(spec.getByText('Card notice').parentElement).toHaveTextContent(
+    '4~30秒'
+  )
   const noteRow = spec.getByText('Note').parentElement
   expect(noteRow).toHaveTextContent('按条计费')
   expect(noteRow).toHaveTextContent('不同时长计价')
@@ -267,7 +289,16 @@ it('hides unsupported plugin resolutions from detail breakdown and group pricing
   expect(pricing.getAllByText(/1080p/).length).toBeGreaterThan(0)
   expect(pricing.getAllByText('$0.88/video').length).toBeGreaterThan(0)
   expect(pricing.getAllByText('$0.99/video').length).toBeGreaterThan(0)
-  for (const hidden of ['480p', '1440p', '2160p', '2k', '4k', '540p', '768p', '8k']) {
+  for (const hidden of [
+    '480p',
+    '1440p',
+    '2160p',
+    '2k',
+    '4k',
+    '540p',
+    '768p',
+    '8k',
+  ]) {
     expect(pricing.queryByText(new RegExp(`\\b${hidden}\\b`))).toBeNull()
   }
 
@@ -349,7 +380,7 @@ it('shows the Docs tab only when has_doc is true and loads markdown documentatio
     </QueryClientProvider>
   )
   expect(screen.getByRole('tablist', { name: 'Model details' })).toHaveClass(
-    'grid-cols-4'
+    '@md/details:grid-cols-4'
   )
   expect(getMock).not.toHaveBeenCalledWith(
     '/api/pricing/doc',

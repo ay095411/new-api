@@ -64,6 +64,12 @@ const BILLING_SECTIONS = [
           QuotaForInviter: settings.QuotaForInviter,
           QuotaForInvitee: settings.QuotaForInvitee,
           TopUpLink: settings.TopUpLink,
+          general_setting: {
+            starlight_enabled: settings['general_setting.starlight_enabled'],
+            starlight_post_cny: settings['general_setting.starlight_post_cny'],
+            starlight_likes_cny:
+              settings['general_setting.starlight_likes_cny'],
+          },
           quota_setting: {
             trust_quota_usd: settings['quota_setting.trust_quota_usd'],
             pre_consume_multiplier:
@@ -133,8 +139,13 @@ const BILLING_SECTIONS = [
     titleKey: 'Payment Gateway',
     build: (settings: BillingSettings) => (
       <PaymentSettingsSection
+        xunhuSecretConfigured={settings.XunhuSecretConfigured}
         defaultValues={{
           PayAddress: settings.PayAddress,
+          XunhuEnabled: settings['payment_setting.xunhu_enabled'],
+          XunhuFeePercent: settings['payment_setting.xunhu_fee_percent'],
+          XunhuAppID: settings['payment_setting.xunhu_app_id'],
+          XunhuAppSecret: '',
           EpayId: settings.EpayId,
           EpayKey: settings.EpayKey,
           EpaySignType: settings['payment_setting.epay_sign_type'],

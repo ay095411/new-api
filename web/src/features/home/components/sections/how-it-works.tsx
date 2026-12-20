@@ -21,11 +21,11 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
-import { Button } from '@/components/ui/button'
+import { buttonVariants } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { useStatus } from '@/hooks/use-status'
 import { resolveGatewayBaseUrl } from '@/lib/gateway-base-url'
-import { cn } from '@/lib/utils'
 
 import { usePricingModuleAccess } from '../../hooks'
 import { pickFeaturedModels } from '../../lib/featured-models'
@@ -135,14 +135,23 @@ API_KEY  = sk-your-api-key
     },
   ]
 
+  const actionClassName =
+    'h-auto min-h-10 max-w-full rounded-full px-5 py-2 text-center text-sm font-medium whitespace-normal wrap-anywhere'
+  const primaryClassName = buttonVariants({
+    className: `sky-primary bg-foreground text-background hover:bg-foreground/90 ${actionClassName}`,
+  })
+  const outlineClassName = buttonVariants({
+    variant: 'outline',
+    className: `border-border/80 ${actionClassName}`,
+  })
   const activeCode = tabs.find((tab) => tab.id === activeTab)?.code ?? ''
 
   return (
-    <section className='relative z-10 px-5 py-12 md:py-16'>
+    <section className='home-quickstart relative z-10 px-5 py-12 md:py-16'>
       <div className='mx-auto max-w-6xl'>
         <div className='border-border/70 bg-card rounded-3xl border p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_24px_60px_-48px_rgba(16,24,40,0.35)] sm:p-7 md:p-9'>
-          <div className='grid items-center gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12'>
-            <div className='flex flex-col'>
+          <div className='grid grid-cols-1 items-center gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12'>
+            <div className='flex min-w-0 flex-col wrap-anywhere'>
               <p className='text-primary flex items-center gap-2 text-[11px] font-semibold tracking-[0.18em] uppercase'>
                 <span aria-hidden className='bg-primary/60 h-px w-4' />
                 {t('Quickstart')}
@@ -165,7 +174,7 @@ API_KEY  = sk-your-api-key
                         className='bg-border/70 absolute top-7 bottom-[-14px] left-[13px] w-px'
                       />
                     )}
-                    <span className='text-foreground border-border/80 bg-muted/50 relative z-10 mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[10.5px] font-semibold tabular-nums'>
+                    <span className='step-number text-foreground border-border/80 bg-muted/50 relative z-10 mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border font-mono text-[10.5px] font-semibold tabular-nums'>
                       {step.num}
                     </span>
                     <div className='min-w-0 pt-0.5'>
@@ -188,94 +197,79 @@ API_KEY  = sk-your-api-key
                 */}
                 {props.isAuthenticated ? (
                   <>
-                    <Button
-                      className='bg-foreground text-background hover:bg-foreground/90 h-10 rounded-full px-5 text-sm font-medium'
-                      render={<Link to='/keys' />}
-                    >
+                    <Link className={primaryClassName} to='/keys'>
                       {t('Create API Key')}
-                    </Button>
-                    <Button
-                      variant='outline'
-                      className='border-border/80 h-10 rounded-full px-5 text-sm font-medium'
-                      render={
-                        <Link
-                          to='/playground'
-                          search={{ model: sampleModel }}
-                        />
-                      }
+                    </Link>
+                    <Link
+                      className={outlineClassName}
+                      to='/playground'
+                      search={{ model: sampleModel }}
                     >
                       {t('Try in Playground')}
-                    </Button>
+                    </Link>
                   </>
                 ) : (
-                  <Button
-                    className='bg-foreground text-background hover:bg-foreground/90 h-10 rounded-full px-5 text-sm font-medium'
-                    render={<Link to='/sign-up' />}
-                  >
+                  <Link className={primaryClassName} to='/sign-up'>
                     {t('Get Started')}
-                  </Button>
+                  </Link>
                 )}
-                <Button
-                  variant='outline'
-                  className='border-border/80 h-10 rounded-full px-5 text-sm font-medium'
-                  render={
-                    <a
-                      href={docsUrl}
-                      target='_blank'
-                      rel='noopener noreferrer'
-                    />
-                  }
+                <a
+                  className={outlineClassName}
+                  href={docsUrl}
+                  target='_blank'
+                  rel='noopener noreferrer'
                 >
                   {t('Read API Docs')}
-                </Button>
+                </a>
               </div>
             </div>
 
-            <div className='flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b1018] text-slate-300 shadow-[0_20px_50px_-30px_rgba(2,6,23,0.75)]'>
-              <div className='flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-3.5 py-2.5'>
-                <div
-                  role='tablist'
+            <Tabs
+              value={activeTab}
+              onValueChange={setActiveTab}
+              className='@container/code min-w-0 gap-0 overflow-hidden rounded-2xl border border-white/10 bg-[#0b1018] text-slate-300 shadow-[0_20px_50px_-30px_rgba(2,6,23,0.75)]'
+            >
+              <div className='flex items-center justify-between gap-2 border-b border-white/8 p-2 @max-md/code:flex-col'>
+                <TabsList
+                  activateOnFocus
                   aria-label={t('Quickstart')}
-                  className='flex min-w-0 flex-wrap items-center gap-1'
+                  className='grid w-full min-w-0 grid-cols-2 gap-1 bg-transparent p-0 group-data-horizontal/tabs:h-auto @md/code:flex @md/code:flex-wrap @md/code:justify-start'
                 >
                   {tabs.map((tab) => (
-                    <button
+                    <TabsTrigger
                       key={tab.id}
-                      type='button'
-                      role='tab'
-                      id={`quickstart-tab-${tab.id}`}
-                      aria-selected={activeTab === tab.id}
-                      aria-controls={`quickstart-panel-${tab.id}`}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={cn(
-                        'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
-                        activeTab === tab.id
-                          ? 'bg-white text-slate-900'
-                          : 'text-slate-400 hover:text-slate-200'
-                      )}
+                      value={tab.id}
+                      className='h-auto min-h-8 flex-none rounded-xl px-2 py-1 text-[11px] wrap-anywhere whitespace-normal text-slate-300 transition-colors hover:text-white data-active:bg-white data-active:text-slate-900 motion-reduce:transition-none dark:text-slate-300 dark:hover:text-white dark:data-active:bg-white dark:data-active:text-slate-900'
                     >
                       {tab.label}
-                    </button>
+                    </TabsTrigger>
                   ))}
-                </div>
+                </TabsList>
                 <CopyButton
                   value={activeCode}
                   tooltip={t('Copy code')}
                   variant='ghost'
                   size='sm'
                   iconClassName='size-3.5 text-slate-400'
-                  className='rounded-full hover:bg-white/10'
-                />
+                  className='size-8 rounded-lg text-slate-300 hover:bg-white/10 hover:text-white @max-md/code:w-full @max-md/code:bg-white/5'
+                >
+                  <span className='text-xs @md/code:hidden'>
+                    {t('Copy code')}
+                  </span>
+                </CopyButton>
               </div>
-              <pre
-                role='tabpanel'
-                id={`quickstart-panel-${activeTab}`}
-                aria-labelledby={`quickstart-tab-${activeTab}`}
-                className='hover-scrollbar min-h-[256px] flex-1 overflow-x-auto p-4 font-mono text-[11.5px] leading-[1.7] text-slate-300'
-              >
-                <code>{activeCode}</code>
-              </pre>
-            </div>
+              {tabs.map((tab) => (
+                <TabsContent
+                  key={tab.id}
+                  value={tab.id}
+                  className='hover-scrollbar min-h-[256px] overflow-x-auto p-4 font-mono text-xs leading-relaxed text-slate-200 focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-inset data-ending-style:hidden'
+                >
+                  <pre className='wrap-anywhere whitespace-pre-wrap'>
+                    <code>{tab.code}</code>
+                  </pre>
+                </TabsContent>
+              ))}
+            </Tabs>
           </div>
         </div>
       </div>

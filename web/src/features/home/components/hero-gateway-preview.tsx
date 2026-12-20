@@ -21,11 +21,11 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { useStatus } from '@/hooks/use-status'
 import { resolveGatewayBaseUrl } from '@/lib/gateway-base-url'
 import { getLobeIcon } from '@/lib/lobe-icon'
-import { cn } from '@/lib/utils'
 
 import { usePricingModuleAccess } from '../hooks'
 import { pickFeaturedModels } from '../lib/featured-models'
@@ -86,7 +86,7 @@ export function HeroGatewayPreview() {
         id: 'gemini' as const,
         label: 'Gemini',
         icon: getLobeIcon('Gemini.Color', 13),
-        endpoint: `/v1beta/models/${geminiModel}`,
+        endpoint: `/v1beta/models/${geminiModel}:generateContent`,
         targetName: 'Gemini',
         code: `curl ${baseUrl}/v1beta/models/${geminiModel}:generateContent \\
   -H "x-goog-api-key: sk-your-api-key" \\
@@ -102,9 +102,13 @@ export function HeroGatewayPreview() {
     presets.find((item) => item.id === protocol) ?? presets[0]
 
   return (
-    <div className='border-border/80 bg-card/90 dark:bg-card/80 relative overflow-hidden rounded-2xl border shadow-[0_24px_64px_-32px_rgba(15,23,42,0.22)] backdrop-blur-md dark:shadow-[0_24px_64px_-32px_rgba(0,0,0,0.65)]'>
+    <Tabs
+      value={protocol}
+      onValueChange={setProtocol}
+      className='border-border/80 bg-card/90 dark:bg-card/80 @container/preview relative min-w-0 gap-0 overflow-hidden rounded-2xl border shadow-[0_24px_64px_-32px_rgba(15,23,42,0.22)] backdrop-blur-md dark:shadow-[0_24px_64px_-32px_rgba(0,0,0,0.65)]'
+    >
       {/* Window bar */}
-      <div className='border-border/60 bg-muted/45 flex items-center justify-between gap-2 border-b px-3.5 py-2.5'>
+      <div className='border-border/60 bg-muted/45 flex items-center justify-between gap-2 border-b px-3.5 py-2.5 @max-sm/preview:flex-col @max-sm/preview:items-stretch @max-sm/preview:px-2'>
         <div className='flex min-w-0 flex-1 items-center gap-2'>
           <span className='relative flex size-2 shrink-0' aria-hidden>
             <span className='absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-70 motion-reduce:hidden' />
@@ -115,37 +119,24 @@ export function HeroGatewayPreview() {
           </span>
         </div>
 
-        <div
-          role='tablist'
+        <TabsList
+          activateOnFocus
           aria-label={t('Protocol')}
-          className='bg-background/80 border-border/60 flex shrink-0 items-center gap-0.5 rounded-lg border p-0.5'
+          className='bg-background/80 border-border/60 shrink-0 gap-0.5 rounded-lg border p-0.5 group-data-horizontal/tabs:h-9 @max-sm/preview:w-full'
         >
-          {presets.map((item) => {
-            const selected = item.id === protocol
-            return (
-              <button
-                key={item.id}
-                type='button'
-                role='tab'
-                id={`hero-protocol-tab-${item.id}`}
-                aria-selected={selected}
-                aria-controls={`hero-protocol-panel-${item.id}`}
-                onClick={() => setProtocol(item.id)}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap transition-colors',
-                  selected
-                    ? 'bg-foreground text-background shadow-2xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                )}
-              >
-                <span aria-hidden className='shrink-0'>
-                  {item.icon}
-                </span>
-                <span>{item.label}</span>
-              </button>
-            )
-          })}
-        </div>
+          {presets.map((item) => (
+            <TabsTrigger
+              key={item.id}
+              value={item.id}
+              className='text-muted-foreground data-active:bg-foreground data-active:text-background dark:data-active:bg-foreground dark:data-active:text-background gap-1 px-2 text-xs transition-colors motion-reduce:transition-none @max-xs/preview:px-0.5 @max-xs/preview:text-[11px]'
+            >
+              <span aria-hidden className='shrink-0 @max-xs/preview:hidden'>
+                {item.icon}
+              </span>
+              {item.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
       </div>
 
       {/* Request terminal */}
@@ -168,22 +159,25 @@ export function HeroGatewayPreview() {
             variant='ghost'
             size='sm'
             iconClassName='size-3.5 text-slate-400'
-            className='h-6 shrink-0 rounded-md px-1.5 hover:bg-white/10'
+            className='size-8 shrink-0 rounded-md px-1.5 hover:bg-white/10'
           />
         </div>
-        <pre
-          role='tabpanel'
-          id={`hero-protocol-panel-${activePreset.id}`}
-          aria-labelledby={`hero-protocol-tab-${activePreset.id}`}
-          className='hover-scrollbar min-h-[186px] overflow-x-auto px-4 py-3.5 font-mono text-[11.5px] leading-[1.65] text-slate-200'
-        >
-          <code>{activePreset.code}</code>
-        </pre>
+        {presets.map((item) => (
+          <TabsContent
+            key={item.id}
+            value={item.id}
+            className='hover-scrollbar min-h-[186px] overflow-x-auto px-4 py-3.5 font-mono text-xs leading-relaxed text-slate-200 focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-inset data-ending-style:hidden'
+          >
+            <pre className='wrap-anywhere whitespace-pre-wrap'>
+              <code>{item.code}</code>
+            </pre>
+          </TabsContent>
+        ))}
       </div>
 
       {/* Live routing strip */}
       <div className='border-border/60 bg-muted/25 flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2.5'>
-        <div className='flex min-w-0 items-center gap-1.5 text-[11px]'>
+        <div className='flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] wrap-anywhere'>
           <span className='border-border/60 bg-background/90 text-muted-foreground rounded-md border px-2 py-0.5 font-mono'>
             {t('Client')}
           </span>
@@ -192,7 +186,7 @@ export function HeroGatewayPreview() {
             className='text-muted-foreground/60 size-3 shrink-0'
           />
           <span className='border-primary/30 bg-primary/10 text-primary rounded-md border px-2 py-0.5 font-mono font-medium'>
-            /v1
+            {protocol === 'gemini' ? '/v1beta' : '/v1'}
           </span>
           <ArrowRight
             aria-hidden
@@ -219,6 +213,6 @@ export function HeroGatewayPreview() {
           </span>
         </div>
       </div>
-    </div>
+    </Tabs>
   )
 }

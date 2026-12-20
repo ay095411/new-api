@@ -160,11 +160,11 @@ export function Stats(props: StatsProps) {
               index % 2 === 1 && 'border-border/60 border-l md:border-l-0'
             )}
           >
-            <div className='flex items-baseline gap-2'>
+            <div className='flex flex-wrap items-baseline gap-x-2 gap-y-1'>
               <span className='font-mono text-2xl leading-none font-bold tracking-tight tabular-nums'>
                 <Counter end={item.end} />
               </span>
-              <span className='text-foreground/85 inline-flex items-center gap-1.5 text-[12px] font-medium'>
+              <span className='text-foreground/85 inline-flex min-w-0 items-center gap-1.5 text-[12px] font-medium wrap-anywhere'>
                 <span
                   aria-hidden
                   className={cn(
@@ -175,7 +175,7 @@ export function Stats(props: StatsProps) {
                 <span>{item.label}</span>
               </span>
             </div>
-            <span className='text-muted-foreground/80 mt-0.5 text-[11px] leading-relaxed'>
+            <span className='text-muted-foreground mt-0.5 text-[11px] leading-relaxed wrap-anywhere'>
               {item.detail}
             </span>
           </div>

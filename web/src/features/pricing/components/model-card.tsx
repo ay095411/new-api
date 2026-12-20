@@ -141,7 +141,7 @@ const PRICE_UNIT_CLASS =
 const CHIP_CLASS =
   'bg-muted/60 text-muted-foreground inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] leading-4'
 const SPEC_PILL_CLASS =
-  'border-border/80 bg-background text-foreground/85 inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] leading-4 font-medium'
+  'border-border/80 bg-transparent text-foreground/85 inline-flex max-w-full min-w-0 items-center gap-1 rounded-sm border px-2 py-0.5 text-[11px] leading-4 font-medium'
 const SPEC_PILL_HIGHLIGHT_CLASS =
   'border-blue-200 bg-blue-50/80 text-blue-700 dark:border-blue-500/35 dark:bg-blue-500/15 dark:text-blue-300'
 const SPEC_PILL_MUTED_CLASS =
@@ -204,7 +204,9 @@ function ModelCardPriceStrip(props: {
               <div
                 className={cn(
                   'bg-muted/30 text-foreground/85 border-border/50 flex min-w-0 flex-wrap items-center gap-x-1 border-b py-1 text-[11px] leading-4 font-medium wrap-anywhere',
-                  isMultiColumn ? 'justify-center px-1.5 text-center' : 'px-2.5',
+                  isMultiColumn
+                    ? 'justify-center px-1.5 text-center'
+                    : 'px-2.5',
                   cell.isPaused &&
                     'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                 )}
@@ -222,7 +224,9 @@ function ModelCardPriceStrip(props: {
               <div
                 className={cn(
                   'flex min-w-0 items-baseline gap-x-0.5 py-1.5 whitespace-nowrap',
-                  isMultiColumn ? 'justify-center px-1.5 text-center' : 'px-2.5',
+                  isMultiColumn
+                    ? 'justify-center px-1.5 text-center'
+                    : 'px-2.5',
                   cell.isPaused && 'bg-amber-500/10'
                 )}
               >
@@ -904,7 +908,8 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
 
   return (
     <Card
-      className='group/card relative h-full min-w-0 gap-2.5 overflow-hidden rounded-lg py-3.5 ring-1 ring-inset'
+      data-modality={modality}
+      className='catalog-card group/card relative h-full min-w-0 gap-2.5 overflow-hidden rounded-lg py-3.5 ring-1 ring-inset'
       style={{
         borderColor: 'transparent',
         boxShadow: `0 0 12px -3px ${accent.glowColor}`,
@@ -939,7 +944,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
           card.cornerBadge ? 'pt-2.5' : 'pt-0.5'
         )}
       >
-        <div className='flex w-full min-w-0 items-center justify-between gap-2'>
+        <div className='model-card-heading flex w-full min-w-0 flex-nowrap items-center justify-between gap-2'>
           <div className='flex min-w-0 flex-1 items-center gap-2'>
             {modelIcon && (
               <div
@@ -950,44 +955,35 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
               </div>
             )}
             <h3
-              className='min-w-0 truncate font-mono text-[15px] leading-snug font-semibold tracking-tight'
+              className='line-clamp-2 min-w-0 font-mono text-[15px] leading-snug font-semibold tracking-tight wrap-anywhere'
               title={props.model.model_name}
             >
               {props.model.model_name}
             </h3>
-            <div className='flex shrink-0 items-center gap-0.5'>
-              <CopyButton
-                value={props.model.model_name}
-                tooltip={t('Copy model name')}
-                className='text-muted-foreground hover:text-foreground size-6.5'
-                iconClassName='size-3.5'
-              />
-              <Button
-                type='button'
-                variant='ghost'
-                size='icon'
-                className='text-muted-foreground hover:text-foreground size-6.5'
-                title={t('View model details')}
-                aria-label={t('View model details')}
-                onClick={() => props.onClick(props.model.model_name || '')}
-              >
-                <HugeiconsIcon
-                  icon={LinkSquare02Icon}
-                  strokeWidth={1.85}
-                  aria-hidden='true'
-                  className='size-3.5'
-                />
-              </Button>
-            </div>
           </div>
-
-          <div className='flex shrink-0 items-center gap-1'>
-            {props.featured && (
-              <span className='inline-flex shrink-0 items-center gap-0.5 rounded-sm bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300'>
-                <Sparkles className='size-2.5' />
-                {t('Featured')}
-              </span>
-            )}
+          <div className='model-card-actions flex shrink-0 flex-nowrap items-center gap-0.5'>
+            <CopyButton
+              value={props.model.model_name}
+              tooltip={t('Copy model name')}
+              className='text-muted-foreground hover:text-foreground size-6.5'
+              iconClassName='size-3.5'
+            />
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon'
+              className='text-muted-foreground hover:text-foreground size-6.5'
+              title={t('View model details')}
+              aria-label={t('View model details')}
+              onClick={() => props.onClick(props.model.model_name || '')}
+            >
+              <HugeiconsIcon
+                icon={LinkSquare02Icon}
+                strokeWidth={1.85}
+                aria-hidden='true'
+                className='size-3.5'
+              />
+            </Button>
             {canTryInPlayground && (
               <Button
                 type='button'
@@ -1006,19 +1002,29 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
       </CardHeader>
 
       <CardContent className='flex flex-1 flex-col gap-2.5'>
-        {coloredBadges.length > 0 && (
-          <StatusBadgeList
+        {(props.featured || coloredBadges.length > 0) && (
+          <div
             role='group'
             aria-label={t('Tags')}
-            className='flex-wrap gap-1.5'
-            empty={null}
-            items={coloredBadges}
-            max={coloredBadges.length}
-            getKey={(item) => item.label}
-            renderItem={(item) => (
-              <ColoredTagBadge label={item.label} color={item.color} />
+            className='model-card-tags flex min-w-0 flex-wrap items-center gap-1.5 bg-transparent'
+          >
+            {props.featured && (
+              <span className='inline-flex min-w-0 items-center gap-0.5 rounded-sm bg-amber-500/12 px-1.5 py-0.5 text-[10px] font-medium wrap-anywhere text-amber-700 dark:text-amber-300'>
+                <Sparkles className='size-2.5' />
+                {t('Featured')}
+              </span>
             )}
-          />
+            <StatusBadgeList
+              className='contents'
+              empty={null}
+              items={coloredBadges}
+              max={coloredBadges.length}
+              getKey={(item) => item.label}
+              renderItem={(item) => (
+                <ColoredTagBadge label={item.label} color={item.color} />
+              )}
+            />
+          </div>
         )}
 
         {specPills.length > 0 && (
@@ -1051,7 +1057,7 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
         <div
           role='group'
           aria-label={t('Pricing')}
-          className='border-border/75 bg-muted/15 @container/prices flex min-w-0 flex-col overflow-hidden rounded-md border'
+          className='model-card-pricing border-border/75 bg-muted/15 @container/prices flex min-w-0 flex-col overflow-hidden rounded-md border'
         >
           {(variants.length > 1 || dynamicSummary?.providerCount) && (
             <div className='border-border/55 bg-muted/35 flex min-w-0 flex-wrap items-center justify-between gap-1.5 border-b px-3 py-1.5'>

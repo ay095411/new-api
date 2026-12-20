@@ -27,6 +27,11 @@ export const THEME_PRESETS = [
   {
     value: 'default',
     name: 'Default',
+    swatches: ['#60a5fa', '#f5b7dc'],
+  },
+  {
+    value: 'classic',
+    name: 'Classic',
     swatches: ['oklch(0.72 0.18 250)', 'oklch(0.7 0.12 280)'],
   },
   {

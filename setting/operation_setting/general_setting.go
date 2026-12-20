@@ -30,6 +30,10 @@ type GeneralSetting struct {
 	TopNoticeContactText       string `json:"top_notice_contact_text"`
 	TopNoticeDialogTitle       string `json:"top_notice_dialog_title"`
 	TopNoticeDialogDescription string `json:"top_notice_dialog_description"`
+
+	StarlightEnabled  bool    `json:"starlight_enabled"`
+	StarlightPostCNY  float64 `json:"starlight_post_cny"`
+	StarlightLikesCNY float64 `json:"starlight_likes_cny"`
 }
 
 // 默认配置
@@ -48,6 +52,9 @@ var generalSetting = GeneralSetting{
 	TopNoticeContactText:       "",
 	TopNoticeDialogTitle:       "",
 	TopNoticeDialogDescription: "",
+	StarlightEnabled:           true,
+	StarlightPostCNY:           2,
+	StarlightLikesCNY:          1,
 }
 
 func init() {

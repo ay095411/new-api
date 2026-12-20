@@ -24,7 +24,13 @@ import {
   Plus,
   Sparkles,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
@@ -72,7 +78,9 @@ import {
 type KeyMode = 'existing' | 'manual'
 const ALL_GROUPS_VALUE = '__all__'
 
-function parseTokenModelLimits(token: ApiKey | undefined): string[] | undefined {
+function parseTokenModelLimits(
+  token: ApiKey | undefined
+): string[] | undefined {
   if (!token?.model_limits_enabled || !token.model_limits) return undefined
   const items = token.model_limits
     .split(',')
@@ -394,12 +402,10 @@ export function CanvasLauncher() {
     !launching &&
     !creatingToken &&
     previewCounts.total > 0 &&
-    (mode === 'existing'
-      ? Boolean(selectedToken)
-      : Boolean(manualKey.trim()))
+    (mode === 'existing' ? Boolean(selectedToken) : Boolean(manualKey.trim()))
 
   return (
-    <div className='mx-auto flex w-full max-w-xl flex-col px-4 py-10 sm:py-16'>
+    <div className='canvas-entry mx-auto flex w-full max-w-xl flex-col px-4 py-10 sm:py-16'>
       <Card>
         <CardHeader className='space-y-1.5'>
           <div className='flex items-center gap-2'>
@@ -580,10 +586,7 @@ export function CanvasLauncher() {
                       if (value) setManualGroup(value)
                     }}
                   >
-                    <SelectTrigger
-                      id='canvas-manual-group'
-                      className='w-full'
-                    >
+                    <SelectTrigger id='canvas-manual-group' className='w-full'>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

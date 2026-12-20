@@ -33,7 +33,10 @@ import {
   type ModelPerfBadgeData,
 } from '@/features/pricing/components/model-perf-badge'
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
-import { getVendorAccent } from '@/features/pricing/lib/catalog-insights'
+import {
+  getModelSquareModality,
+  getVendorAccent,
+} from '@/features/pricing/lib/catalog-insights'
 import { getLobeIcon } from '@/lib/lobe-icon'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
@@ -103,7 +106,7 @@ export function FeaturedModels() {
   if (!dataAvailable || featured.length === 0) return null
 
   return (
-    <section className='border-border/50 bg-muted/20 relative z-10 border-y px-5 py-12 md:py-16'>
+    <section className='featured-models border-border/50 bg-muted/20 relative z-10 border-y px-5 py-12 md:py-16'>
       <div className='mx-auto max-w-6xl'>
         <div className='mb-6 flex flex-wrap items-end justify-between gap-3 md:mb-8'>
           <div>
@@ -117,10 +120,13 @@ export function FeaturedModels() {
           </div>
           <Link
             to='/pricing'
-            className='border-border/80 bg-background/90 text-foreground hover:border-primary/40 hover:text-primary group inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-medium shadow-2xs transition-colors'
+            className='border-border/80 bg-background/90 text-foreground hover:border-primary/40 hover:text-primary group inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium wrap-anywhere shadow-2xs transition-colors'
           >
             {t('View all models & pricing')}
-            <ArrowRight className='size-3.5 transition-transform duration-200 group-hover:translate-x-0.5' />
+            <ArrowRight
+              aria-hidden
+              className='size-3.5 shrink-0 motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5'
+            />
           </Link>
         </div>
 
@@ -132,6 +138,7 @@ export function FeaturedModels() {
             return (
               <Card
                 key={model.id ?? model.model_name}
+                data-modality={getModelSquareModality(model)}
                 className='group/card relative h-full min-w-0 gap-3 overflow-hidden rounded-lg py-3.5 ring-1 ring-inset'
                 style={{
                   borderColor: 'transparent',
@@ -149,7 +156,7 @@ export function FeaturedModels() {
                     </div>
                   )}
                   <h3
-                    className='min-w-0 flex-1 truncate font-mono text-[14.5px] leading-snug font-semibold tracking-tight'
+                    className='line-clamp-2 min-w-0 flex-1 font-mono text-[14.5px] leading-snug font-semibold tracking-tight wrap-anywhere'
                     title={model.model_name}
                   >
                     {model.model_name}

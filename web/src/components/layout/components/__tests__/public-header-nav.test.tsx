@@ -25,22 +25,22 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 
 import { PublicHeader } from '../public-header'
 
-function buildRouter(initialPath: string) {
+function buildRouter(initialPath: string, showNotifications = false) {
   const rootRoute = createRootRoute({
     component: () => (
       <>
         <PublicHeader
           showThemeSwitch={false}
           showLanguageSwitcher={false}
-          showNotifications={false}
+          showNotifications={showNotifications}
           showAuthButtons={false}
         />
         <Outlet />
@@ -95,6 +95,78 @@ function activeTabNames() {
     .filter((link) => link.getAttribute('aria-current') === 'page')
     .map((link) => link.textContent)
 }
+
+test('keeps closed mobile links out of keyboard navigation and restores focus on Escape', async () => {
+  const user = userEvent.setup()
+  await renderHeaderAt('/')
+  const toggle = screen.getByRole('button', { name: 'Toggle navigation menu' })
+  expect(screen.getAllByRole('link', { name: 'Model Square' })).toHaveLength(1)
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await user.click(toggle)
+  const menu = await screen.findByRole('dialog')
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(within(menu).getByRole('navigation')).toHaveClass('overflow-y-auto')
+  expect(within(menu).getByRole('link', { name: 'Home' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  )
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(toggle).toHaveFocus())
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('closes the mobile menu when navigating and updates the active page', async () => {
+  const user = userEvent.setup()
+  await renderHeaderAt('/')
+  await user.click(
+    screen.getByRole('button', { name: 'Toggle navigation menu' })
+  )
+  const menu = screen.getByRole('dialog')
+  await user.click(within(menu).getByRole('link', { name: 'Model Square' }))
+  await waitFor(() => expect(activeTabNames()).toEqual(['Model Square']))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('keeps the mobile bell outside the drawer and its open dialog when switching to desktop', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  })
+  client.setQueryData(STATUS_QUERY_KEY, {})
+  client.setQueryData(['notice'], { success: true, data: 'Mobile notice' })
+  const media = window.matchMedia.bind(window)
+  const desktop = media('(min-width: 64rem)')
+  const mediaChanges = new EventTarget()
+  const spy = vi
+    .spyOn(window, 'matchMedia')
+    .mockImplementation((query) =>
+      query === '(min-width: 64rem)' ? desktop : media(query)
+    )
+  Object.assign(desktop, {
+    matches: false,
+    addEventListener: mediaChanges.addEventListener.bind(mediaChanges),
+    removeEventListener: mediaChanges.removeEventListener.bind(mediaChanges),
+  })
+  const router = buildRouter('/', true)
+  await router.load()
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
+  )
+  const bell = screen.getByRole('button', { name: 'Notifications' })
+  expect(screen.getByTestId('nav-tabs')).not.toContainElement(bell)
+  const user = userEvent.setup()
+  await user.click(bell)
+  expect(await screen.findByText('Mobile notice')).toBeVisible()
+  await act(async () => {
+    Object.assign(desktop, { matches: true })
+    mediaChanges.dispatchEvent(new Event('change'))
+  })
+  spy.mockRestore()
+  expect(screen.getByText('Mobile notice')).toBeVisible()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(bell).toHaveFocus())
+})
 
 test('the current page is the only selected tab and the indicator is shown', async () => {
   await renderHeaderAt('/')

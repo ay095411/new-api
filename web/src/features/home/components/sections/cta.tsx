@@ -20,7 +20,9 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { Button } from '@/components/ui/button'
+import horizon from '@/assets/sky/horizon.webp'
+import { buttonVariants } from '@/components/ui/button'
+import { useThemeCustomization } from '@/context/theme-customization-provider'
 
 import { usePricingModuleAccess } from '../../hooks'
 
@@ -31,6 +33,7 @@ interface CTAProps {
 
 export function CTA(props: CTAProps) {
   const { t } = useTranslation()
+  const { customization } = useThemeCustomization()
   const { enabled: pricingEnabled } = usePricingModuleAccess()
 
   if (props.isAuthenticated) {
@@ -40,7 +43,17 @@ export function CTA(props: CTAProps) {
   return (
     <section className='relative z-10 px-5 pt-2 pb-14 md:pb-16'>
       <div className='mx-auto max-w-6xl'>
-        <div className='border-border/70 bg-card relative overflow-hidden rounded-3xl border px-6 py-14 text-center shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:py-16'>
+        <div className='home-invite border-border/70 bg-card relative overflow-hidden rounded-3xl border px-6 py-14 text-center shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:py-16'>
+          {customization.preset === 'default' && (
+            <img
+              alt=''
+              loading='lazy'
+              decoding='async'
+              fetchPriority='low'
+              src={horizon}
+              className='absolute inset-0 size-full object-cover'
+            />
+          )}
           <div
             aria-hidden
             className='pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_55%_75%_at_50%_0%,color-mix(in_oklch,var(--primary)_14%,transparent),transparent_72%)]'
@@ -59,21 +72,30 @@ export function CTA(props: CTAProps) {
               )}
             </p>
             <div className='mt-7 flex flex-wrap items-center justify-center gap-2.5'>
-              <Button
-                className='group bg-foreground text-background hover:bg-foreground/90 h-11 rounded-full px-6 text-sm font-medium'
-                render={<Link to='/sign-up' />}
+              <Link
+                className={buttonVariants({
+                  className:
+                    'sky-primary group bg-foreground text-background hover:bg-foreground/90 min-h-11 h-auto max-w-full rounded-full px-6 py-2 text-sm font-medium whitespace-normal wrap-anywhere',
+                })}
+                to='/sign-up'
               >
                 {t('Get Started')}
-                <ArrowRight className='ml-1.5 size-4 transition-transform duration-200 group-hover:translate-x-0.5' />
-              </Button>
+                <ArrowRight
+                  aria-hidden
+                  className='ml-1.5 size-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5'
+                />
+              </Link>
               {pricingEnabled && (
-                <Button
-                  variant='outline'
-                  className='border-border/80 bg-background/90 h-11 rounded-full px-5 text-sm font-medium'
-                  render={<Link to='/pricing' />}
+                <Link
+                  className={buttonVariants({
+                    variant: 'outline',
+                    className:
+                      'border-border/80 bg-background/90 min-h-11 h-auto max-w-full rounded-full px-5 py-2 text-sm font-medium whitespace-normal wrap-anywhere',
+                  })}
+                  to='/pricing'
                 >
                   {t('Browse models & pricing')}
-                </Button>
+                </Link>
               )}
             </div>
           </div>

@@ -51,6 +51,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import {
   Select,
   SelectContent,
@@ -60,6 +61,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import type { AnnouncementCategory } from '@/hooks/use-notifications'
 import { toIntlLocale } from '@/i18n/languages'
 import dayjs from '@/lib/dayjs'
 import { formatTimestampRelative } from '@/lib/format'
@@ -71,6 +73,7 @@ import { useUpdateOption } from '../hooks/use-update-option'
 
 type Announcement = {
   id: number
+  category?: AnnouncementCategory
   content: string
   publishDate: string
   type: 'default' | 'ongoing' | 'success' | 'warning' | 'error'
@@ -83,6 +86,7 @@ type AnnouncementsSectionProps = {
 }
 
 const announcementSchema = z.object({
+  category: z.enum(['announcements', 'features', 'maintenance']),
   content: z
     .string()
     .min(1, 'Content is required')
@@ -139,6 +143,11 @@ export function AnnouncementsSection({
   const { t, i18n } = useTranslation()
   const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const updateOption = useUpdateOption()
+  const categories = {
+    announcements: t('Timeline'),
+    features: t('Feature updates'),
+    maintenance: t('Maintenance notices'),
+  }
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [isEnabled, setIsEnabled] = useState(enabled)
   const [hasChanges, setHasChanges] = useState(false)
@@ -152,6 +161,7 @@ export function AnnouncementsSection({
   const form = useForm<AnnouncementFormValues>({
     resolver: zodResolver(announcementSchema),
     defaultValues: {
+      category: 'announcements',
       content: '',
       publishDate: new Date().toISOString(),
       type: 'default',
@@ -195,6 +205,7 @@ export function AnnouncementsSection({
   const handleAdd = () => {
     setEditingAnnouncement(null)
     form.reset({
+      category: 'announcements',
       content: '',
       publishDate: new Date().toISOString(),
       type: 'default',
@@ -206,6 +217,7 @@ export function AnnouncementsSection({
   const handleEdit = (announcement: Announcement) => {
     setEditingAnnouncement(announcement)
     form.reset({
+      category: announcement.category ?? 'announcements',
       content: announcement.content,
       publishDate: announcement.publishDate,
       type: announcement.type,
@@ -372,6 +384,11 @@ export function AnnouncementsSection({
               cell: (announcement) => announcement.content,
             },
             {
+              id: 'category',
+              header: t('Category'),
+              cell: (item) => categories[item.category ?? 'announcements'],
+            },
+            {
               id: 'publish-date',
               header: t('Publish Date'),
               cell: (announcement) => (
@@ -483,6 +500,29 @@ export function AnnouncementsSection({
                     {t('Maximum 500 characters. Supports Markdown and HTML.')}
                   </FormDescription>
                   <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name='category'
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('Category')}</FormLabel>
+                  <FormControl>
+                    <NativeSelect className='w-full' {...field}>
+                      {Object.entries(categories).map(([value, label]) => (
+                        <NativeSelectOption value={value} key={value}>
+                          {label}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </FormControl>
+                  <FormDescription>
+                    {t(
+                      'New models and price changes are posted automatically from the model square.'
+                    )}
+                  </FormDescription>
                 </FormItem>
               )}
             />

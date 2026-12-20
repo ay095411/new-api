@@ -45,6 +45,11 @@ function Fixture() {
             QuotaForInviter: 0,
             QuotaForInvitee: 0,
             TopUpLink: '',
+            general_setting: {
+              starlight_enabled: true,
+              starlight_post_cny: 2,
+              starlight_likes_cny: 1,
+            },
             quota_setting: {
               enable_free_model_pre_consume: true,
               trust_quota_usd: 10,

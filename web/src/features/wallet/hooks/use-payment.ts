@@ -17,13 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import i18next from 'i18next'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 
 import { handleServerError } from '@/lib/handle-server-error'
 
 import {
   calculateAmount,
+  calculateXunhuAmount,
   calculateStripeAmount,
   calculateWaffoAmount,
   calculateWaffoPancakeAmount,
@@ -31,6 +32,7 @@ import {
   requestStripePayment,
   isApiSuccess,
 } from '../api'
+import { PAYMENT_TYPES } from '../constants'
 import {
   isStripePayment,
   isWaffoPayment,
@@ -46,6 +48,7 @@ import type { AmountRequest, AmountResponse } from '../types'
 type AmountCalculator = (request: AmountRequest) => Promise<AmountResponse>
 
 export interface PaymentAmountCalculators {
+  xunhu: AmountCalculator
   regular: AmountCalculator
   stripe: AmountCalculator
   waffo: AmountCalculator
@@ -53,19 +56,27 @@ export interface PaymentAmountCalculators {
 }
 
 const defaultPaymentAmountCalculators: PaymentAmountCalculators = {
+  xunhu: calculateXunhuAmount,
   regular: calculateAmount,
   stripe: calculateStripeAmount,
   waffo: calculateWaffoAmount,
   waffoPancake: calculateWaffoPancakeAmount,
 }
 
-export async function requestPaymentAmount(
+interface PaymentQuote {
+  amount: number
+  processingFee: number
+}
+
+export async function requestPaymentQuote(
   topupAmount: number,
   paymentType: string,
   calculators: PaymentAmountCalculators = defaultPaymentAmountCalculators
-): Promise<number> {
+): Promise<PaymentQuote | null> {
   let calculator = calculators.regular
-  if (isStripePayment(paymentType)) {
+  if (paymentType === PAYMENT_TYPES.XUNHU) {
+    calculator = calculators.xunhu
+  } else if (isStripePayment(paymentType)) {
     calculator = calculators.stripe
   } else if (isWaffoPayment(paymentType)) {
     calculator = calculators.waffo
@@ -75,33 +86,49 @@ export async function requestPaymentAmount(
 
   const response = await calculator({ amount: topupAmount })
   if (!isApiSuccess(response) || !response.data) {
-    return 0
+    return null
   }
 
-  return Number.parseFloat(response.data)
+  const amount = Number(response.data)
+  const processingFee = Number(response.processing_fee ?? 0)
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !Number.isFinite(processingFee) ||
+    processingFee < 0 ||
+    processingFee > amount
+  ) {
+    return null
+  }
+  return { amount, processingFee }
 }
 
 export function usePayment() {
-  const [amount, setAmount] = useState<number>(0)
-  const [calculating, setCalculating] = useState(false)
+  const [quote, setQuote] = useState<PaymentQuote | null>(null)
+  const [calculating, setCalculating] = useState(true)
   const [processing, setProcessing] = useState(false)
 
-  // Calculate payment amount
+  // A slower quote for an earlier edit must never replace the current one.
+  const latestQuote = useRef(0)
   const calculatePaymentAmount = useCallback(
     async (topupAmount: number, paymentType: string) => {
+      const request = ++latestQuote.current
+      if (!Number.isSafeInteger(topupAmount) || topupAmount <= 0) {
+        setQuote(null)
+        setCalculating(false)
+        return 0
+      }
       try {
         setCalculating(true)
-        const calculatedAmount = await requestPaymentAmount(
-          topupAmount,
-          paymentType
-        )
-        setAmount(calculatedAmount)
-        return calculatedAmount
+        const result = await requestPaymentQuote(topupAmount, paymentType)
+        if (request !== latestQuote.current) return 0
+        setQuote(result)
+        return result?.amount ?? 0
       } catch {
-        setAmount(0)
+        if (request === latestQuote.current) setQuote(null)
         return 0
       } finally {
-        setCalculating(false)
+        if (request === latestQuote.current) setCalculating(false)
       }
     },
     []
@@ -160,11 +187,11 @@ export function usePayment() {
   )
 
   return {
-    amount,
+    amount: quote?.amount ?? 0,
+    processingFee: quote?.processingFee ?? 0,
     calculating,
     processing,
     calculatePaymentAmount,
     processPayment,
-    setAmount,
   }
 }

@@ -26,6 +26,7 @@ import { getLobeIcon } from '@/lib/lobe-icon'
 
 import { usePricingModuleAccess } from '../../hooks'
 import { HeroGatewayPreview } from '../hero-gateway-preview'
+import { renderHeroTitleLine } from '../naifufu-wordmark'
 import { Stats } from './stats'
 
 interface HeroProps {
@@ -97,11 +98,10 @@ export function Hero(props: HeroProps) {
               </span>
             </div>
 
-            <h1 className='landing-animate-fade-up text-[clamp(2.1rem,4.3vw,3.4rem)] leading-[1.12] font-bold tracking-tight text-balance'>
-              {t('Unified API Gateway for')}
-              <br />
+            <h1 className='landing-animate-fade-up text-[clamp(1.85rem,3.6vw,3.1rem)] leading-[1.16] font-bold tracking-tight'>
+              {renderHeroTitleLine(t("Welcome to Naifufu's"))} <br />
               <span className='bg-gradient-to-r from-blue-600 via-sky-500 to-indigo-500 bg-clip-text text-transparent dark:from-blue-400 dark:via-sky-300 dark:to-indigo-400'>
-                {t('Vast Range of AI Models')}
+                {t('little AI world!')}
               </span>
             </h1>
 

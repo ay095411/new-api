@@ -2,7 +2,10 @@ package model
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -11,6 +14,71 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPricingUpdatesFollowVisibleModelChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "updates.json")
+	journal := &pricingJournal{path: path}
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	image := Pricing{ModelName: "image", EnableGroup: []string{"default"}, BillingMode: "tiered_expr", BillingExpr: `tier("base", fixed(0.08)) * image_count`}
+	require.NoError(t, journal.record([]Pricing{image}, now))
+	assert.Empty(t, journal.visible([]Pricing{image}))
+
+	other := Pricing{ModelName: "private", EnableGroup: []string{"internal"}, QuotaType: 1, ModelPrice: 2}
+	image.BillingExpr = `tier("base", fixed(0.04)) * image_count`
+	require.NoError(t, journal.record([]Pricing{image, other}, now.Add(time.Minute)))
+	events := journal.visible([]Pricing{image})
+	require.Len(t, events, 1)
+	assert.Equal(t, "prices", events[0].Category)
+	assert.Equal(t, "image", events[0].Unit)
+	require.NotNil(t, events[0].Before)
+	require.NotNil(t, events[0].After)
+	assert.Equal(t, 0.08, *events[0].Before)
+	assert.Equal(t, 0.04, *events[0].After)
+	require.Len(t, journal.visible([]Pricing{other}), 1)
+	assert.Equal(t, "models", journal.visible([]Pricing{other})[0].Category)
+	assert.Empty(t, journal.visible(nil))
+	assert.Empty(t, journal.visible([]Pricing{{ModelName: "private", EnableGroup: []string{"default"}}}))
+
+	// A restart, temporary outage, metadata edits and inactive legacy prices
+	// must not repost models or prices.
+	journal = &pricingJournal{path: path}
+	require.NoError(t, journal.load())
+	image.Description = "new description"
+	image.ModelRatio = 7
+	require.NoError(t, journal.record(nil, now.Add(2*time.Minute)))
+	require.NoError(t, journal.record([]Pricing{other, image}, now.Add(3*time.Minute)))
+	assert.Equal(t, events, journal.visible([]Pricing{image}))
+	require.Len(t, journal.visible([]Pricing{other}), 1)
+
+	image.BillingExpr = `p > 10 ? tier("long", fixed(0.07)) : tier("short", fixed(0.03))`
+	require.NoError(t, journal.record([]Pricing{image}, now.Add(4*time.Minute)))
+	events = journal.visible([]Pricing{image})
+	require.Len(t, events, 2)
+	assert.Nil(t, events[0].Before)
+	assert.Nil(t, events[0].After)
+	assert.Equal(t, now.Add(4*time.Minute), events[0].PublishDate)
+}
+
+func TestPricingUpdatesRetryAfterWriteFailure(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	path := filepath.Join(dir, "updates.json")
+	journal := &pricingJournal{path: path}
+	now := time.Date(2026, 4, 1, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, journal.record(nil, now))
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Remove(dir))
+	require.NoError(t, os.WriteFile(dir, nil, 0600))
+
+	rows := []Pricing{{ModelName: "new", EnableGroup: []string{"default"}}}
+	require.Error(t, journal.record(rows, now.Add(time.Minute)))
+	events := journal.visible(rows)
+	require.Len(t, events, 1)
+	require.NoError(t, os.Remove(dir))
+	require.NoError(t, journal.record(rows, now.Add(2*time.Minute)))
+	reloaded := &pricingJournal{path: path}
+	require.NoError(t, reloaded.load())
+	assert.Equal(t, events, reloaded.visible(rows))
+}
 
 func resetPricingEndpointTestTables(t *testing.T) {
 	t.Helper()

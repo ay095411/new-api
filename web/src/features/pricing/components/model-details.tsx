@@ -77,12 +77,13 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { DEFAULT_TOKEN_UNIT, getModalityLabels } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { usePricingData } from '../hooks/use-pricing-data'
 import type { ParsedTaskTier, ParsedTier } from '../lib/billing-expr'
 import { formatBillingCondition } from '../lib/billing-expression/condition-display'
 import { getTierCachePricingMode } from '../lib/cache-pricing'
+import { getModelSquareModality } from '../lib/catalog-insights'
 import {
   formatTaskUsageUnitPrice,
   getDynamicPriceEntries,
@@ -138,7 +139,7 @@ import { ModelDetailsPerformance } from './model-details-performance'
 
 function SectionTitle(props: { children: React.ReactNode }) {
   return (
-    <h2 className='text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase'>
+    <h2 className='detail-section-title text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase'>
       {props.children}
     </h2>
   )
@@ -309,7 +310,7 @@ function OverviewSummaryGrid(props: { model: PricingModel }) {
     metricsQuery.data?.data.series?.at(-1)?.success_rate ?? Number.NaN
 
   return (
-    <div className='bg-border *:bg-card grid grid-cols-2 gap-px overflow-hidden rounded-xl border @2xl/details:grid-cols-4'>
+    <div className='detail-metrics bg-border *:bg-card grid grid-cols-2 gap-px overflow-hidden rounded-xl border @2xl/details:grid-cols-4'>
       <OverviewMetric
         icon={Timer}
         label='TPS'
@@ -1018,54 +1019,65 @@ function ModelHeader(props: {
 }) {
   const { t } = useTranslation()
   const model = props.model
+  const modality = getModelSquareModality(model)
   const modelIconKey = model.icon || model.vendor_icon
   const modelIcon = modelIconKey ? getLobeIcon(modelIconKey, 20) : null
   const description =
     model.description?.trim() || model.vendor_description?.trim()
 
   return (
-    <header className='pb-2'>
-      <div className='flex flex-wrap items-center justify-between gap-2.5'>
-        <div className='flex min-w-0 items-center gap-2.5'>
-          {modelIcon}
-          <h1 className='min-w-0 font-mono text-xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-2xl'>
-            {model.model_name}
-          </h1>
-          <CopyButton
-            value={model.model_name || ''}
-            className='size-6'
-            iconClassName='size-3'
-            tooltip={t('Copy model name')}
-            successTooltip={t('Copied!')}
-            aria-label={t('Copy model name')}
-          />
+    <header className='model-hero pb-2' data-modality={modality}>
+      <div className='catalog-illustration' aria-hidden />
+      <div className='model-hero-content min-w-0'>
+        <div className='flex flex-wrap items-center justify-between gap-2.5'>
+          <div className='flex min-w-0 items-center gap-2.5'>
+            {modelIcon && (
+              <span className='model-hero-logo shrink-0' aria-hidden>
+                {modelIcon}
+              </span>
+            )}
+            <h1 className='min-w-0 font-mono text-xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-2xl'>
+              {model.model_name}
+            </h1>
+            <CopyButton
+              value={model.model_name || ''}
+              className='size-6'
+              iconClassName='size-3'
+              tooltip={t('Copy model name')}
+              successTooltip={t('Copied!')}
+              aria-label={t('Copy model name')}
+            />
+          </div>
+          {props.onTryModel && (
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              className='sky-primary h-auto min-h-8 max-w-full gap-1.5 py-1.5 text-xs wrap-anywhere whitespace-normal'
+              onClick={() => props.onTryModel?.(model.model_name || '')}
+            >
+              <Play className='size-3.5' />
+              {t('Try in Playground')}
+            </Button>
+          )}
         </div>
-        {props.onTryModel && (
-          <Button
-            type='button'
-            size='sm'
-            variant='outline'
-            className='h-8 gap-1.5 text-xs'
-            onClick={() => props.onTryModel?.(model.model_name || '')}
-          >
-            <Play className='size-3.5' />
-            {t('Try in Playground')}
-          </Button>
-        )}
-      </div>
-      <div className='mt-1 flex flex-wrap items-center gap-1.5 text-xs'>
-        {model.vendor_name && (
-          <span className='text-muted-foreground [overflow-wrap:anywhere]'>
-            {model.vendor_name}
+        <div className='mt-2 flex flex-wrap items-center gap-1.5 text-xs'>
+          <span className='model-category hidden'>
+            {getModalityLabels(t)[modality]}
           </span>
+          {model.vendor_name && (
+            <span className='text-muted-foreground [overflow-wrap:anywhere]'>
+              {model.vendor_name}
+            </span>
+          )}
+          <ModelBillingModeBadge model={model} />
+        </div>
+        {description && (
+          <p className='text-muted-foreground mt-2 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
+            {description}
+          </p>
         )}
-        <ModelBillingModeBadge model={model} />
       </div>
-      {description && (
-        <p className='text-muted-foreground mt-2 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
-          {description}
-        </p>
-      )}
     </header>
   )
 }
@@ -2008,7 +2020,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
     activeTab === 'doc' && !hasDoc ? 'overview' : activeTab
 
   return (
-    <div className='@container/details space-y-4'>
+    <div className='model-details @container/details min-w-0 space-y-4'>
       <ModelHeader model={props.model} onTryModel={props.onTryModel} />
 
       <Tabs
@@ -2021,7 +2033,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
           aria-label={t('Model details')}
           className={cn(
             'bg-muted/60 grid w-full gap-1 rounded-xl p-1 group-data-horizontal/tabs:h-auto',
-            hasDoc ? 'grid-cols-4' : 'grid-cols-3'
+            hasDoc ? 'grid-cols-2 @md/details:grid-cols-4' : 'grid-cols-3'
           )}
         >
           {visibleTabs.map((value) => {
@@ -2030,10 +2042,13 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
               <TabsTrigger
                 key={value}
                 value={value}
-                className='h-8 min-w-0 gap-1.5 rounded-lg px-1.5 text-xs sm:px-3 sm:text-sm'
+                className='h-auto min-h-9 min-w-0 gap-1.5 rounded-lg px-1.5 text-xs wrap-anywhere whitespace-normal @md/details:px-3 @md/details:text-sm'
               >
-                <Icon className='size-3.5' />
-                <span className='truncate'>{t(TAB_META[value].labelKey)}</span>
+                <Icon
+                  aria-hidden
+                  className='hidden size-3.5 @md/details:block'
+                />
+                <span>{t(TAB_META[value].labelKey)}</span>
               </TabsTrigger>
             )
           })}
@@ -2142,14 +2157,14 @@ export function ModelDetailsDrawer(props: ModelDetailsDrawerProps) {
       <SheetContent
         side='right'
         className={sideDrawerContentClassName(
-          'sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl 2xl:max-w-5xl'
+          'model-detail-sheet sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl 2xl:max-w-5xl'
         )}
       >
         <SheetHeader className='sr-only'>
           <SheetTitle>{props.model.model_name}</SheetTitle>
           <SheetDescription>{t('Model details')}</SheetDescription>
         </SheetHeader>
-        <div className='flex-1 overflow-y-auto px-4 pt-11 pb-5 sm:px-6 sm:pt-12 sm:pb-6'>
+        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-11 pb-5 sm:px-6 sm:pt-12 sm:pb-6'>
           <ModelDetailsContent {...contentProps} />
         </div>
       </SheetContent>

@@ -48,8 +48,10 @@ export function ModelPriceCell(props: {
   model: PricingModel
   options?: ModelPriceCellOptions
   showExpression?: boolean
+  compact?: boolean
 }) {
   const { t, i18n } = useTranslation()
+  const compact = props.compact ?? false
   const model = useMemo(() => withBasePricing(props.model), [props.model])
   const currency = useSystemConfigStore((state) => state.config.currency)
   const currencyLabel =
@@ -66,7 +68,7 @@ export function ModelPriceCell(props: {
         showRechargePrice: options.showRechargePrice,
         now: billingTime === undefined ? undefined : new Date(billingTime),
         tokenUnit,
-        showCurrencySymbol: false,
+        showCurrencySymbol: compact,
         groupRatioMultiplier: getDynamicDisplayGroupRatio(
           model,
           options.selectedGroup
@@ -76,6 +78,7 @@ export function ModelPriceCell(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       model,
+      compact,
       tokenUnit,
       options.priceRate,
       options.usdExchangeRate,
@@ -98,6 +101,19 @@ export function ModelPriceCell(props: {
   })
 
   if (dynamic) {
+    // A short preview cannot describe the conditions behind a tier or range.
+    if (
+      compact &&
+      (dynamic.isSpecialExpression ||
+        dynamic.hasRequestRules ||
+        dynamic.isTimePricing ||
+        dynamic.isMixedBilling ||
+        dynamic.tierCount > 1 ||
+        dynamic.providerCount ||
+        dynamic.primaryEntries.length > 2)
+    ) {
+      return <span className='text-muted-foreground text-xs'>{t('Dynamic Pricing')}</span>
+    }
     if (dynamic.isSpecialExpression) {
       return (
         <span className='block max-w-full min-w-0'>
@@ -197,7 +213,7 @@ export function ModelPriceCell(props: {
             options.priceRate,
             options.usdExchangeRate,
             options.selectedGroup,
-            false
+            compact
           ),
         },
         {
@@ -210,7 +226,7 @@ export function ModelPriceCell(props: {
             options.priceRate,
             options.usdExchangeRate,
             options.selectedGroup,
-            false
+            compact
           ),
         },
       ]
@@ -224,12 +240,33 @@ export function ModelPriceCell(props: {
             options.priceRate,
             options.usdExchangeRate,
             options.selectedGroup,
-            false
+            compact
           ),
         },
       ]
       caption = `${currencyLabel} / ${t('request')}`
     }
+  }
+  if (compact) {
+    const tokenPrice = dynamic
+      ? !dynamic.isTaskUsage && dynamic.primaryEntries.every((entry) => entry.unit === 'token')
+      : isTokenBasedModel(model)
+    return (
+      <span className='inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-xs tabular-nums'>
+        {metrics.map((metric) => (
+          <span key={metric.label} className='inline-flex min-w-0 items-baseline gap-1'>
+            {(tokenPrice || metrics.length > 1) && (
+              <span className='text-muted-foreground'>{metric.label}</span>
+            )}
+            <strong className='text-foreground text-sm wrap-anywhere'>
+              {metric.value}
+            </strong>
+          </span>
+        ))}
+        {tokenPrice && <span className='text-muted-foreground'>/ {t('{{unit}} tokens', { unit: tokenUnitLabel })}</span>}
+        {!dynamic && !tokenPrice && <span className='text-muted-foreground'>/ {t('request')}</span>}
+      </span>
+    )
   }
   return (
     <span className='block w-full max-w-full min-w-0 space-y-1.5'>

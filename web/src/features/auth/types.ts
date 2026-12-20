@@ -187,6 +187,13 @@ export interface SystemStatus {
   quota_remind_enabled?: boolean
   /** Site default low balance reminder threshold, in quota units */
   quota_remind_threshold?: number
+  /** Campaign rewards in CNY fen. Omitted when the campaign is off. */
+  starlight_fen?: {
+    signup?: number
+    inviter?: number
+    post: number
+    likes: number
+  }
   /** Persistent top notice bar shown above the page chrome. */
   top_notice_enabled?: boolean
   top_notice_text?: string

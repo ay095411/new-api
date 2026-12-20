@@ -15,7 +15,8 @@ import (
 // ---- Shared types ----
 
 type SubscriptionPlanDTO struct {
-	Plan model.SubscriptionPlan `json:"plan"`
+	XunhuQuote *xunhuQuote            `json:"xunhu_quote,omitempty"`
+	Plan       model.SubscriptionPlan `json:"plan"`
 }
 
 type BillingPreferenceRequest struct {
@@ -39,11 +40,13 @@ func GetSubscriptionPlans(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	xunhu := currentXunhu()
 	result := make([]SubscriptionPlanDTO, 0, len(plans))
 	for _, p := range plans {
 		p.NormalizeDefaults()
 		result = append(result, SubscriptionPlanDTO{
-			Plan: p,
+			Plan:       p,
+			XunhuQuote: xunhu.subscriptionQuote(&p),
 		})
 	}
 	common.ApiSuccess(c, result)

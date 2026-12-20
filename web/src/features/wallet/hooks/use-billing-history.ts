@@ -37,6 +37,7 @@ import type { TopupRecord } from '../types'
 // ============================================================================
 
 interface UseBillingHistoryOptions {
+  enabled?: boolean
   /** Initial page number */
   initialPage?: number
   /** Initial page size */
@@ -44,7 +45,7 @@ interface UseBillingHistoryOptions {
 }
 
 export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
-  const { initialPage = 1, initialPageSize = 10 } = options
+  const { enabled = true, initialPage = 1, initialPageSize = 10 } = options
   const isAdmin = useIsAdmin()
 
   const [records, setRecords] = useState<TopupRecord[]>([])
@@ -54,7 +55,8 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   const [keyword, setKeyword] = useState('')
   const debouncedKeyword = useDebounce(keyword)
   const requestIdRef = useRef(0)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(enabled)
+  const [failed, setFailed] = useState(false)
   const [completing, setCompleting] = useState(false)
 
   /**
@@ -63,6 +65,7 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   const fetchBillingHistory = useCallback(async () => {
     const requestId = ++requestIdRef.current
     setLoading(true)
+    setFailed(false)
     try {
       const response = isAdmin
         ? await getAllBillingHistory(page, pageSize, debouncedKeyword)
@@ -74,12 +77,14 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
         setRecords(response.data.items || [])
         setTotal(response.data.total || 0)
       } else {
+        setFailed(true)
         handleServerError(response, i18next.t('Failed to load billing history'))
         setRecords([])
         setTotal(0)
       }
     } catch (error) {
       if (requestId !== requestIdRef.current) return
+      setFailed(true)
       handleServerError(error, i18next.t('Failed to load billing history'))
       setRecords([])
       setTotal(0)
@@ -148,10 +153,13 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
 
   // Fetch data after the search draft has settled.
   useEffect(() => {
-    if (keyword !== debouncedKeyword) return
+    if (!enabled || keyword !== debouncedKeyword) return
 
-    fetchBillingHistory()
-  }, [debouncedKeyword, fetchBillingHistory, keyword])
+    void fetchBillingHistory()
+    return () => {
+      requestIdRef.current += 1
+    }
+  }, [enabled, debouncedKeyword, fetchBillingHistory, keyword])
 
   return {
     records,
@@ -159,7 +167,8 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
     page,
     pageSize,
     keyword,
-    loading,
+    loading: loading || keyword !== debouncedKeyword,
+    failed,
     completing,
     isAdmin,
     handlePageChange,

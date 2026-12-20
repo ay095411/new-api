@@ -21,10 +21,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { CTA } from '../sections/cta'
 import { FeaturedModels } from '../sections/featured-models'
 import { Features } from '../sections/features'
 import { Hero } from '../sections/hero'
 import { HowItWorks } from '../sections/how-it-works'
+import { Stats } from '../sections/stats'
 
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -103,9 +105,7 @@ describe('home sections', () => {
       </QueryClientProvider>
     )
 
-    expect(
-      screen.getByRole('heading', { name: 'gpt-4o' })
-    ).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'gpt-4o' })).toBeVisible()
     expect(
       screen.getByLabelText('Performance metrics for the last 24 hours')
     ).toBeVisible()
@@ -135,10 +135,69 @@ describe('home sections', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent('x-api-key')
   })
 
+  it('keeps long translated setup actions within the available card width', () => {
+    render(<HowItWorks />)
+    expect(screen.getByRole('link', { name: 'Read API Docs' })).toHaveClass(
+      'max-w-full',
+      'whitespace-normal'
+    )
+  })
+
+  it('keeps the illustrated sign-up prompt decorative and hides it after sign-in', () => {
+    const { rerender } = render(<CTA />)
+    expect(screen.getByRole('link', { name: 'Get Started' })).toHaveAttribute(
+      'href',
+      '/sign-up'
+    )
+    expect(
+      screen.getByRole('link', { name: 'Browse models & pricing' })
+    ).toHaveClass('whitespace-normal')
+    const illustration = document.querySelector('img')
+    expect(illustration).toHaveAttribute('alt', '')
+    expect(illustration).toHaveAttribute('loading', 'lazy')
+    rerender(<CTA isAuthenticated />)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('lets keyboard users switch Quickstart samples and scroll the selected code', async () => {
+    const user = userEvent.setup()
+    render(<HowItWorks />)
+    screen.getByRole('tab', { name: 'REST API' }).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(
+      screen.getByRole('tab', { name: 'OpenAI SDK', selected: true })
+    ).toHaveFocus()
+    const code = screen.getByRole('tabpanel', { name: 'OpenAI SDK' })
+    expect(code).toHaveTextContent('from openai import OpenAI')
+    expect(code).toHaveAttribute('tabindex', '0')
+    expect(code).toHaveClass('overflow-x-auto')
+    expect(code.querySelector('pre')).toHaveClass(
+      'whitespace-pre-wrap',
+      'wrap-anywhere'
+    )
+  })
+
+  it('stacks the three capability values in narrow cards and wraps long translations', () => {
+    render(<Features />)
+    const example =
+      screen.getByText('Dynamic Pricing').parentElement?.parentElement
+    expect(example).toHaveClass(
+      'grid-cols-1',
+      '@xs:grid-cols-3',
+      'wrap-anywhere'
+    )
+  })
+
   it('switches Hero gateway protocol preview tabs and updates auth CTA', async () => {
     const user = userEvent.setup()
     const { rerender } = render(<Hero isAuthenticated={false} />)
 
+    expect(
+      screen.getByRole('heading', {
+        level: 1,
+        name: "Welcome to Naifufu's little AI world!",
+      })
+    ).toBeVisible()
     expect(screen.getByRole('link', { name: 'Get Started' })).toHaveAttribute(
       'href',
       '/sign-up'
@@ -163,6 +222,13 @@ describe('home sections', () => {
     expect(
       screen.getByRole('link', { name: 'Go to Dashboard' })
     ).toHaveAttribute('href', '/dashboard')
+  })
+
+  it('allows long metric labels to wrap instead of crowding the next statistic', () => {
+    render(<Stats />)
+    const label = screen.getByText('upstream providers')
+    expect(label.parentElement).toHaveClass('min-w-0', 'wrap-anywhere')
+    expect(label.parentElement?.parentElement).toHaveClass('flex-wrap')
   })
 
   it('renders the capability bento cards with platform highlights', () => {

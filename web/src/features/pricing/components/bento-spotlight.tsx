@@ -252,8 +252,9 @@ function FlagshipSpotlightCard(props: {
 
   return (
     <div
+      data-modality={modality}
       className={cn(
-        'bg-card ring-foreground/12 relative flex h-full flex-col overflow-hidden rounded-xl ring-1 ring-inset shadow-[0_0_14px_-4px]',
+        'catalog-spotlight bg-card ring-foreground/12 relative flex h-full flex-col overflow-hidden rounded-xl ring-1 ring-inset shadow-[0_0_14px_-4px]',
         accent.outlineClass,
         accent.glowClass
       )}
@@ -289,13 +290,13 @@ function FlagshipSpotlightCard(props: {
                   {t('Spotlight')}
                 </span>
                 {props.model.vendor_name && (
-                  <span className='text-muted-foreground text-xs font-medium'>
+                  <span className='text-muted-foreground text-xs font-medium wrap-anywhere'>
                     {props.model.vendor_name}
                   </span>
                 )}
               </div>
               <h3
-                className='mt-1 truncate font-mono text-lg font-bold tracking-tight sm:text-xl'
+                className='mt-1 line-clamp-2 font-mono text-lg font-bold tracking-tight wrap-anywhere sm:text-xl'
                 title={props.model.model_name}
               >
                 {props.model.model_name}
@@ -322,6 +323,7 @@ function FlagshipSpotlightCard(props: {
           </div>
         )}
 
+        <div className='catalog-illustration' aria-hidden />
         <div className='border-border/70 bg-muted/20 mt-auto overflow-hidden rounded-xl border'>
           <div className='border-border/60 bg-muted/45 flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2'>
             <ModelBillingModeBadge

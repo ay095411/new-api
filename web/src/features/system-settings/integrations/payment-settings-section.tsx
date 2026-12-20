@@ -111,6 +111,10 @@ const paymentSchema = z.object({
     if (!trimmed) return true
     return /^https?:\/\//.test(trimmed)
   }, 'Provide a valid callback URL starting with http:// or https://'),
+  XunhuEnabled: z.boolean(),
+  XunhuFeePercent: z.union([z.number(), z.literal('')]),
+  XunhuAppID: z.string(),
+  XunhuAppSecret: z.string(),
   EpayId: z.string(),
   EpayKey: z.string(),
   EpaySignType: z.string(),
@@ -210,6 +214,7 @@ type PaymentComplianceDefaults = {
 }
 
 type PaymentSettingsSectionProps = {
+  xunhuSecretConfigured?: boolean
   defaultValues: PaymentBaseFormValues
   waffoDefaultValues: WaffoSettingsValues
   waffoPancakeDefaultValues: WaffoPancakeSettingsValues
@@ -228,6 +233,7 @@ function parseWaffoPayMethods(value: string): PayMethod[] {
 }
 
 export function PaymentSettingsSection({
+  xunhuSecretConfigured,
   defaultValues,
   waffoDefaultValues,
   waffoPancakeDefaultValues,
@@ -433,6 +439,10 @@ export function PaymentSettingsSection({
   const onSubmit = async (values: PaymentFormValues) => {
     const sanitized = {
       PayAddress: removeTrailingSlash(values.PayAddress),
+      XunhuEnabled: values.XunhuEnabled,
+      XunhuFeePercent: values.XunhuFeePercent,
+      XunhuAppID: values.XunhuAppID.trim(),
+      XunhuAppSecret: values.XunhuAppSecret.trim(),
       EpayId: values.EpayId.trim(),
       EpayKey: values.EpayKey.trim(),
       EpaySignType: values.EpaySignType,
@@ -478,6 +488,9 @@ export function PaymentSettingsSection({
 
     const initial = {
       PayAddress: removeTrailingSlash(initialRef.current.PayAddress),
+      XunhuEnabled: initialRef.current.XunhuEnabled,
+      XunhuFeePercent: initialRef.current.XunhuFeePercent,
+      XunhuAppID: initialRef.current.XunhuAppID.trim(),
       EpayId: initialRef.current.EpayId.trim(),
       EpayKey: initialRef.current.EpayKey.trim(),
       EpaySignType: initialRef.current.EpaySignType,
@@ -527,6 +540,48 @@ export function PaymentSettingsSection({
     }
 
     const updates: Array<{ key: string; value: string | number | boolean }> = []
+
+    if (
+      sanitized.XunhuEnabled &&
+      (!sanitized.XunhuAppID ||
+        (!xunhuSecretConfigured && !sanitized.XunhuAppSecret))
+    ) {
+      toast.error(t('Enter the AppID and AppSecret before enabling Alipay.'))
+      return
+    }
+    if (sanitized.XunhuAppID !== initial.XunhuAppID) {
+      updates.push({
+        key: 'payment_setting.xunhu_app_id',
+        value: sanitized.XunhuAppID,
+      })
+    }
+    if (sanitized.XunhuAppSecret) {
+      updates.push({
+        key: 'payment_setting.xunhu_app_secret',
+        value: sanitized.XunhuAppSecret,
+      })
+    }
+    if (sanitized.XunhuFeePercent !== initial.XunhuFeePercent) {
+      const rate = sanitized.XunhuFeePercent
+      if (
+        rate === '' ||
+        rate < 0 ||
+        rate > 100 ||
+        Number(rate.toFixed(2)) !== rate
+      ) {
+        toast.error(
+          t('Enter a fee from 0 to 100 with up to two decimal places.')
+        )
+        return
+      }
+      updates.push({ key: 'payment_setting.xunhu_fee_percent', value: rate })
+    }
+    if (sanitized.XunhuEnabled !== initial.XunhuEnabled) {
+      updates.push({
+        key: 'payment_setting.xunhu_enabled',
+        value: sanitized.XunhuEnabled,
+      })
+    }
 
     if (sanitized.PayAddress !== initial.PayAddress) {
       updates.push({ key: 'PayAddress', value: sanitized.PayAddress })
@@ -760,6 +815,9 @@ export function PaymentSettingsSection({
 
     for (const update of updates) {
       await updateOption.mutateAsync(update)
+      if (update.key === 'payment_setting.xunhu_app_secret') {
+        form.resetField('XunhuAppSecret')
+      }
     }
 
     if (!hasWaffoPancakeChanges) {
@@ -925,8 +983,9 @@ export function PaymentSettingsSection({
           />
           <Tabs defaultValue='general' className='min-w-0'>
             <div className='overflow-x-auto pb-1'>
-              <TabsList className='grid min-w-[44rem] grid-cols-6'>
+              <TabsList className='grid min-w-[52rem] grid-cols-7'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
+                <TabsTrigger value='xunhu'>{t('Alipay')}</TabsTrigger>
                 <TabsTrigger value='epay'>Epay</TabsTrigger>
                 <TabsTrigger value='stripe'>{t('Stripe')}</TabsTrigger>
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
@@ -1179,6 +1238,127 @@ export function PaymentSettingsSection({
                     )}
                   />
                 </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value='xunhu' className={paymentTabContentClassName}>
+              <div className='space-y-5'>
+                <FormField
+                  control={form.control}
+                  name='XunhuEnabled'
+                  render={({ field }) => (
+                    <SettingsSwitchItem>
+                      <SettingsSwitchContent>
+                        <FormLabel>{t('Enable Alipay')}</FormLabel>
+                        <FormDescription>
+                          {t(
+                            'Alipay uses the price in General as CNY per USD for top-ups and subscriptions.'
+                          )}
+                        </FormDescription>
+                      </SettingsSwitchContent>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                    </SettingsSwitchItem>
+                  )}
+                />
+                <div className='grid gap-6 md:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='XunhuAppID'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>AppID</FormLabel>
+                        <FormControl>
+                          <Input {...field} autoComplete='off' maxLength={32} />
+                        </FormControl>
+                        <FormDescription>
+                          <a
+                            className='text-primary underline underline-offset-4'
+                            href='https://admin.xunhupay.com/'
+                            target='_blank'
+                            rel='noopener noreferrer'
+                          >
+                            {t('Get credentials from the payment dashboard')}
+                          </a>
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name='XunhuAppSecret'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>AppSecret</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='password'
+                            autoComplete='new-password'
+                            placeholder={
+                              xunhuSecretConfigured
+                                ? t('Enter new key to update')
+                                : undefined
+                            }
+                          />
+                        </FormControl>
+                        {xunhuSecretConfigured && (
+                          <FormDescription>
+                            {t('Leave blank unless rotating the secret')}
+                          </FormDescription>
+                        )}
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+                <FormField
+                  control={form.control}
+                  name='XunhuFeePercent'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('Processing fee (%)')}</FormLabel>
+                      <FormControl>
+                        <Input
+                          className='max-w-48'
+                          type='number'
+                          min={0}
+                          max={100}
+                          step='0.01'
+                          inputMode='decimal'
+                          {...field}
+                          onChange={(event) =>
+                            field.onChange(
+                              event.target.value === ''
+                                ? ''
+                                : event.target.valueAsNumber
+                            )
+                          }
+                        />
+                      </FormControl>
+                      <FormDescription>
+                        {t(
+                          'Applied after discounts to Alipay top-ups and subscriptions. Enter 0 to disable. Wallet credit stays the same.'
+                        )}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <Alert>
+                  <AlertTitle>{t('Callback address')}</AlertTitle>
+                  <AlertDescription>
+                    {t(
+                      'Use a public HTTPS site address and allow POST requests to the callback path.'
+                    )}
+                    <code className='block break-all'>/api/xunhu/notify</code>
+                  </AlertDescription>
+                </Alert>
               </div>
             </TabsContent>
 

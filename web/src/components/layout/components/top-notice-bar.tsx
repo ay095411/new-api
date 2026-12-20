@@ -16,12 +16,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowUpRight, Headset, Megaphone, QrCode } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import {
+  ArrowUpRight,
+  Headset,
+  Megaphone,
+  QrCode,
+  Sparkles,
+} from 'lucide-react'
+import { useLayoutEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
 import { Dialog } from '@/components/dialog'
+import { SupportQrCode } from '@/components/support-qr-code'
+import { Button } from '@/components/ui/button'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import { useTopNotice } from '@/hooks/use-top-notice'
 
 /**
@@ -35,7 +49,7 @@ const TOP_NOTICE_HEIGHT = '2.75rem'
  * shells offset themselves without each checking whether it is visible.
  */
 function useTopNoticeHeight(visible: boolean) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement
     if (!visible) {
       root.style.removeProperty('--top-notice-height')
@@ -59,103 +73,106 @@ function useTopNoticeHeight(visible: boolean) {
 export function TopNoticeBar() {
   const { t } = useTranslation()
   const notice = useTopNotice()
-  const [qrCodeOpen, setQrCodeOpen] = useState(false)
+  const [failedImage, setFailedImage] = useState('')
   useTopNoticeHeight(notice.visible)
 
   if (!notice.visible) return null
 
-  const handleContact = () => {
-    if (notice.qrcode) {
-      setQrCodeOpen(true)
-      return
-    }
-    toast.info(t('Customer service QR code is not configured yet'))
-  }
+  const contact = (
+    <Button
+      variant='outline'
+      size='sm'
+      className='top-notice-contact relative z-10 h-8 max-w-[42%] min-w-0 shrink-0 gap-1.5 rounded-full px-3 text-xs'
+      onClick={
+        notice.qrcode
+          ? undefined
+          : () =>
+              toast.info(t('Customer service QR code is not configured yet'))
+      }
+    >
+      <Headset aria-hidden />
+      <span className='truncate'>
+        {notice.contactText || t('Contact support')}
+      </span>
+      <ArrowUpRight className='hidden size-3 sm:inline' aria-hidden />
+    </Button>
+  )
 
   return (
-    <>
-      <div
-        data-testid='top-notice-bar'
-        className='top-notice-surface fixed inset-x-0 top-0 z-40 flex h-11 w-full items-center justify-center gap-2.5 overflow-hidden border-b border-indigo-200/70 bg-blue-50/90 px-4 text-slate-800 backdrop-blur-md dark:border-white/10 dark:bg-slate-950/90 dark:text-slate-100'
-      >
-        {/* Subtle ambient glow, sweep and micro dot texture */}
-        <span aria-hidden className='top-notice-drift' />
-        <span aria-hidden className='top-notice-sweep' />
-        <span
-          aria-hidden
-          className='pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(30,41,59,0.08)_1px,transparent_1px)] bg-[size:16px_16px] opacity-60 [mask-image:linear-gradient(90deg,transparent,black_20%,black_80%,transparent)] dark:bg-[radial-gradient(rgba(255,255,255,0.1)_1px,transparent_1px)] dark:opacity-35'
-        />
-
-        {/* Leading mark: the administrator's illustration when provided,
-            otherwise a clean megaphone pill badge. */}
-        <span className='relative z-10 flex shrink-0 items-center'>
-          {notice.image ? (
+    <div
+      data-testid='top-notice-bar'
+      className='top-notice-surface fixed inset-x-0 top-0 z-40 flex h-[var(--top-notice-height)] w-full items-center justify-center gap-1.5 overflow-hidden border-b border-indigo-200/70 bg-blue-50/90 px-2 text-slate-800 backdrop-blur-md sm:gap-3 sm:px-4 dark:border-white/10 dark:bg-slate-950/90 dark:text-slate-100'
+    >
+      <span aria-hidden className='top-notice-drift' />
+      <span aria-hidden className='top-notice-sweep' />
+      <Popover>
+        <PopoverTrigger
+          render={
+            <Button
+              variant='ghost'
+              className='top-notice-message relative z-10 h-9 min-w-0 shrink gap-2 rounded-full px-1.5 text-[13px] tracking-[0.01em] hover:bg-white/30 sm:text-sm dark:hover:bg-white/10'
+            />
+          }
+        >
+          {notice.image && notice.image !== failedImage ? (
             <img
               data-testid='top-notice-image'
               src={notice.image}
+              onError={() => setFailedImage(notice.image)}
               alt=''
-              className='size-6 rounded-md object-cover shadow-2xs ring-1 ring-black/10 dark:ring-white/25'
+              className='size-6 shrink-0 rounded-md object-cover shadow-2xs ring-1 ring-black/10 dark:ring-white/25'
             />
           ) : (
             <span
+              aria-hidden
               data-testid='top-notice-badge'
-              className='grid size-6 place-items-center rounded-md bg-blue-600/10 text-blue-600 ring-1 ring-blue-600/20 dark:bg-indigo-400/15 dark:text-indigo-300 dark:ring-indigo-300/25'
+              className='top-notice-mark grid size-6 shrink-0 place-items-center rounded-full bg-blue-600/10 text-blue-700 dark:bg-indigo-400/15 dark:text-indigo-200'
             >
               <Megaphone className='size-3.5' aria-hidden />
             </span>
           )}
-        </span>
-
-        <p className='relative z-10 truncate text-[13.5px] font-medium tracking-[0.01em] text-slate-800 sm:text-sm dark:text-slate-100'>
-          {notice.text}
-        </p>
-
-        <span
-          aria-hidden
-          className='relative z-10 hidden size-1 rounded-full bg-slate-400/50 sm:block dark:bg-white/30'
-        />
-
-        <button
-          type='button'
-          onClick={handleContact}
-          className='group relative z-10 inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-[11.5px] font-medium text-slate-700 shadow-2xs ring-1 ring-indigo-200/90 transition-all duration-200 hover:bg-white hover:text-blue-700 hover:ring-blue-300 active:scale-[0.97] dark:bg-white/12 dark:text-slate-100 dark:ring-white/20 dark:hover:bg-white/20 dark:hover:text-white dark:hover:ring-white/30'
+          <span className='truncate'>{notice.text}</span>
+          <Sparkles aria-hidden className='top-notice-stars hidden size-4' />
+        </PopoverTrigger>
+        <PopoverContent
+          collisionPadding={8}
+          sideOffset={10}
+          className='notice-reader w-[min(28rem,calc(100vw-1rem))] gap-0 overflow-hidden rounded-2xl p-0'
         >
-          <Headset
-            className='size-3.5 text-blue-600 dark:text-sky-300'
-            aria-hidden
-          />
-          <span>{notice.contactText || t('Contact support')}</span>
-          <ArrowUpRight
-            className='size-3 text-slate-400 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-blue-500 dark:group-hover:text-sky-300'
-            aria-hidden
-          />
-        </button>
-      </div>
+          <PopoverTitle className='sky-announcement-heading flex items-center gap-2 p-4 font-semibold'>
+            <Megaphone className='size-4' aria-hidden />
+            {t('Notice')}
+          </PopoverTitle>
+          <p className='max-h-[min(48dvh,22rem)] overflow-y-auto overscroll-contain p-4 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap'>
+            {notice.text}
+          </p>
+        </PopoverContent>
+      </Popover>
 
-      <Dialog
-        open={qrCodeOpen}
-        onOpenChange={setQrCodeOpen}
-        title={notice.dialogTitle || t('Contact support')}
-        description={
-          notice.dialogDescription ||
-          t('Scan the QR code to talk to us about volume pricing and custom plans.')
-        }
-        contentClassName='sm:max-w-sm'
-        contentHeight='auto'
-      >
-        <div className='flex justify-center py-1'>
-          <div className='bg-muted/40 ring-border/60 relative rounded-2xl p-3 ring-1'>
-            <span className='bg-primary text-primary-foreground ring-background absolute -top-3 left-1/2 grid size-7 -translate-x-1/2 place-items-center rounded-full shadow-md ring-2'>
-              <QrCode className='size-3.5' aria-hidden />
+      {notice.qrcode ? (
+        <Dialog
+          trigger={contact}
+          title={
+            <span className='flex items-center gap-2'>
+              <QrCode className='size-5 shrink-0' aria-hidden />
+              {notice.dialogTitle || t('Contact support')}
             </span>
-            <img
-              src={notice.qrcode}
-              alt={t('Support QR code')}
-              className='size-52 rounded-lg object-contain'
-            />
-          </div>
-        </div>
-      </Dialog>
-    </>
+          }
+          description={
+            notice.dialogDescription ||
+            t(
+              'Scan the QR code to talk to us about volume pricing and custom plans.'
+            )
+          }
+          contentClassName='support-dialog gap-0 rounded-2xl px-1 py-0 sm:max-w-sm sm:px-1 sm:py-0'
+          headerClassName='sky-announcement-heading -mx-1 max-h-[40dvh] overflow-y-auto px-5 py-5 pr-11 wrap-anywhere'
+          bodyClassName='support-qr-body p-5'
+        >
+          <SupportQrCode key={notice.qrcode} src={notice.qrcode} />
+        </Dialog>
+      ) : (
+        contact
+      )}
+    </div>
   )
 }

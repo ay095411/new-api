@@ -58,7 +58,7 @@ function CapabilityCard(props: { capability: Capability }) {
           </div>
           <span
             className={cn(
-              'shrink-0 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium',
+              'min-w-0 wrap-anywhere rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium',
               capability.tagClassName
             )}
           >
@@ -189,30 +189,30 @@ export function Features() {
       visual: (
         <div
           aria-hidden
-          className='border-border/60 bg-muted/25 overflow-hidden rounded-xl border'
+          className='border-border/60 bg-muted/25 @container overflow-hidden rounded-xl border'
         >
-          <div className='divide-border/50 bg-background/80 grid grid-cols-3 divide-x text-left'>
-            <div className='px-2.5 py-2'>
-              <div className='text-muted-foreground truncate text-[10px]'>
+          <div className='divide-border/50 bg-background/80 grid grid-cols-1 divide-y text-left wrap-anywhere @xs:grid-cols-3 @xs:divide-x @xs:divide-y-0'>
+            <div className='flex items-center justify-between gap-2 px-2.5 py-2 @xs:block'>
+              <div className='text-muted-foreground text-[10px]'>
                 {t('Token-based')}
               </div>
-              <div className='text-foreground mt-0.5 font-mono text-[11px] font-semibold'>
+              <div className='text-foreground text-right font-mono text-[11px] font-semibold @xs:mt-0.5 @xs:text-left'>
                 {t('Usage')}
               </div>
             </div>
-            <div className='px-2.5 py-2'>
-              <div className='text-muted-foreground truncate text-[10px]'>
+            <div className='flex items-center justify-between gap-2 px-2.5 py-2 @xs:block'>
+              <div className='text-muted-foreground text-[10px]'>
                 {t('Per Request')}
               </div>
-              <div className='text-foreground mt-0.5 font-mono text-[11px] font-semibold'>
+              <div className='text-foreground text-right font-mono text-[11px] font-semibold @xs:mt-0.5 @xs:text-left'>
                 {t('Dynamic Pricing')}
               </div>
             </div>
-            <div className='px-2.5 py-2'>
-              <div className='text-muted-foreground truncate text-[10px]'>
+            <div className='flex items-center justify-between gap-2 px-2.5 py-2 @xs:block'>
+              <div className='text-muted-foreground text-[10px]'>
                 {t('Group Ratio')}
               </div>
-              <div className='mt-0.5 font-mono text-[11px] font-semibold text-emerald-600 dark:text-emerald-400'>
+              <div className='text-right font-mono text-[11px] font-semibold text-emerald-600 @xs:mt-0.5 @xs:text-left dark:text-emerald-400'>
                 x1.0
               </div>
             </div>
@@ -270,7 +270,7 @@ export function Features() {
   ]
 
   return (
-    <section className='relative z-10 px-5 py-12 md:py-16'>
+    <section className='home-capabilities relative z-10 px-5 py-12 md:py-16'>
       <div className='mx-auto max-w-6xl'>
         <div className='mb-6 flex flex-col gap-3 md:mb-8 md:flex-row md:items-end md:justify-between md:gap-12'>
           <div>

@@ -35,9 +35,8 @@ import en from '@/i18n/locales/en.json'
 import zh from '@/i18n/locales/zh.json'
 import { STATUS_QUERY_KEY } from '@/lib/status-query'
 
-import { AuthLayout } from '../auth-layout'
 import { ForgotPassword } from '../forgot-password'
-import { UserAuthForm } from '../sign-in/components/user-auth-form'
+import { SignIn } from '../sign-in'
 import { SignUp } from '../sign-up'
 import type { SystemStatus } from '../types'
 
@@ -60,17 +59,16 @@ async function renderAuthRoute(
   queryClient.setQueryData(STATUS_QUERY_KEY, status)
 
   const root = createRootRoute({ component: Outlet })
+  const auth = createRoute({ getParentRoute: () => root, id: '(auth)' })
   const routes = [
     createRoute({ getParentRoute: () => root, path: '/', component: Outlet }),
-    createRoute({
-      getParentRoute: () => root,
-      path: '/sign-in',
-      component: () => (
-        <AuthLayout appearance='account'>
-          <UserAuthForm />
-        </AuthLayout>
-      ),
-    }),
+    auth.addChildren([
+      createRoute({
+        getParentRoute: () => auth,
+        path: '/sign-in',
+        component: SignIn,
+      }),
+    ]),
     createRoute({
       getParentRoute: () => root,
       path: '/sign-up',
@@ -117,11 +115,11 @@ describe('auth entry pages', () => {
     expect(
       await screen.findByRole('button', { name: '更改语言' })
     ).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: '切换主题' })
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '切换主题' })).toBeInTheDocument()
 
-    const usernameInput = screen.getByPlaceholderText('输入您的用户名或电子邮件')
+    const usernameInput = screen.getByPlaceholderText(
+      '输入您的用户名或电子邮件'
+    )
     expect(usernameInput).toHaveAttribute('autocomplete', 'username')
     const passwordInput = screen.getByPlaceholderText('输入密码')
     expect(passwordInput).toHaveAttribute('autocomplete', 'current-password')
@@ -133,11 +131,25 @@ describe('auth entry pages', () => {
     expect(
       Boolean(
         signInButton.compareDocumentPosition(githubButton) &
-          Node.DOCUMENT_POSITION_FOLLOWING
+        Node.DOCUMENT_POSITION_FOLLOWING
       )
     ).toBe(true)
 
     expect(screen.getByText('或继续使用')).toHaveClass('bg-card')
+  })
+
+  it('keeps credential labels and password visibility accessible when registration is closed', async () => {
+    const user = userEvent.setup()
+    await renderAuthRoute('/sign-in', { register_enabled: false })
+    expect(await screen.findByRole('heading', { name: '登录' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: '注册' })).toBeNull()
+    expect(screen.getByLabelText('用户名或电子邮件')).toBeVisible()
+    const password = screen.getByLabelText('密码')
+    expect(password).toHaveAttribute('type', 'password')
+    await user.click(screen.getByRole('button', { name: '显示密码' }))
+    expect(password).toHaveAttribute('type', 'text')
+    await user.click(screen.getByRole('button', { name: '隐藏密码' }))
+    expect(password).toHaveAttribute('type', 'password')
   })
 
   it('translates Email label, offers Back to login, and hides Sign up when registration is closed on forgot-password', async () => {
@@ -162,9 +174,7 @@ describe('auth entry pages', () => {
       register_enabled: false,
     })
 
-    expect(
-      await screen.findByText('当前暂未开放新用户注册。')
-    ).toBeVisible()
+    expect(await screen.findByText('当前暂未开放新用户注册。')).toBeVisible()
     expect(screen.getByRole('link', { name: '返回登录' })).toHaveAttribute(
       'href',
       '/sign-in'

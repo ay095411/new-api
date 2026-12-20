@@ -20,7 +20,6 @@ import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
 import { RichContent } from '@/components/rich-content'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { formatDateTimeObject } from '@/lib/time'
 
 interface AnnouncementDetailModalProps {
@@ -41,42 +40,46 @@ export function AnnouncementDetailModal({
   announcement,
 }: AnnouncementDetailModalProps) {
   const { t } = useTranslation()
+  const published = announcement?.publishDate
+    ? new Date(announcement.publishDate)
+    : null
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title={t('Announcement Details')}
       description={
-        announcement?.publishDate
-          ? `${t('Published:')} ${formatDateTimeObject(new Date(announcement.publishDate))}`
+        published && Number.isFinite(published.getTime())
+          ? `${t('Published:')} ${formatDateTimeObject(published)}`
           : undefined
       }
-      contentClassName='sm:max-w-lg'
-      contentHeight='auto'
-      bodyClassName='space-y-4'
+      contentClassName='notice-detail gap-0 rounded-2xl px-1 py-0 sm:max-w-lg sm:px-1 sm:py-0'
+      headerClassName='sky-announcement-heading -mx-1 p-5 pr-12 wrap-anywhere'
+      bodyClassName='space-y-4 p-5 wrap-anywhere'
     >
-      <ScrollArea className='max-h-[min(58vh,520px)] pr-4'>
-        <div className='space-y-4'>
-          {announcement?.content && (
-            <div>
-              <h4 className='mb-2 font-medium'>{t('Content')}</h4>
-              <RichContent breaks content={announcement.content} />
-            </div>
+      {announcement?.title && (
+        <h3 className='text-lg font-semibold wrap-anywhere'>
+          {announcement.title}
+        </h3>
+      )}
+      {announcement?.content && (
+        <div>
+          {!announcement?.title && (
+            <h3 className='mb-2 font-medium'>{t('Content')}</h3>
           )}
-          {announcement?.extra && (
-            <div>
-              <h4 className='mb-2 font-medium'>
-                {t('Additional Information')}
-              </h4>
-              <RichContent
-                breaks
-                content={announcement.extra}
-                className='text-muted-foreground'
-              />
-            </div>
-          )}
+          <RichContent breaks content={announcement.content} />
         </div>
-      </ScrollArea>
+      )}
+      {announcement?.extra && (
+        <div className='bg-muted/60 rounded-xl border p-4'>
+          <h3 className='mb-2 font-medium'>{t('Additional Information')}</h3>
+          <RichContent
+            breaks
+            content={announcement.extra}
+            className='text-muted-foreground'
+          />
+        </div>
+      )}
     </Dialog>
   )
 }

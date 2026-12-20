@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -160,12 +160,27 @@ it('displays the default redemption shop quick-entry link and respects a custom 
 
   const defaultLink = screen.getByRole('link', { name: '购买兑换码' })
   expect(defaultLink).toHaveAttribute('href', 'https://wzyp.cn/shop/FBQSV65P')
-  expect(screen.getByText('购买兑换码充值')).toBeVisible()
+  expect(defaultLink).toHaveAttribute('target', '_blank')
+  expect(defaultLink).toHaveAttribute('rel', 'noopener noreferrer')
+  expect(defaultLink).toHaveTextContent('即时发卡')
+  expect(defaultLink).toHaveAccessibleDescription(/购买后.*输入兑换码/)
+  expect(defaultLink).toHaveClass('w-full', 'whitespace-normal')
+  const redemption = defaultLink.closest('.wallet-redemption')
+  expect(redemption).toHaveClass(
+    'grid-cols-1',
+    '@4xl:grid-cols-[minmax(0,1fr)_34%]'
+  )
+  expect(redemption).toContainElement(
+    screen.getByRole('textbox', { name: '有兑换码吗？' })
+  )
   expect(screen.queryByText('https://wzyp.cn/shop/FBQSV65P')).toBeNull()
 
   rerender(
     <I18nextProvider i18n={i18n}>
-      <RechargeFormCard {...baseProps} topupLink='https://custom.example/shop' />
+      <RechargeFormCard
+        {...baseProps}
+        topupLink='https://custom.example/shop'
+      />
     </I18nextProvider>
   )
 
@@ -173,4 +188,71 @@ it('displays the default redemption shop quick-entry link and respects a custom 
     'href',
     'https://custom.example/shop'
   )
+})
+
+it('loads history only while open and fetches updated orders on reopen', async () => {
+  const get = vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: { items: [], total: 0 } },
+  })
+  const dialog = (open: boolean) => (
+    <I18nextProvider i18n={i18n}>
+      <BillingHistoryDialog open={open} onOpenChange={vi.fn()} />
+    </I18nextProvider>
+  )
+  const view = render(dialog(false))
+  expect(get).not.toHaveBeenCalled()
+  await act(() => i18n.changeLanguage('en'))
+  view.rerender(dialog(true))
+  expect(await screen.findByText('No billing records found')).toBeVisible()
+  view.rerender(dialog(false))
+  const order = 'order-very-long-123456789012345678901234567890'
+  get.mockResolvedValueOnce({
+    data: {
+      success: true,
+      data: {
+        items: [
+          {
+            id: 1,
+            trade_no: order,
+            status: 'success',
+            amount: 42,
+            money: 42,
+            payment_method: 'stripe',
+            create_time: 1,
+          },
+        ],
+        total: 1,
+      },
+    },
+  })
+  view.rerender(dialog(true))
+  expect(await screen.findByText(order)).toHaveClass('wrap-anywhere')
+  expect(
+    screen.getByRole('button', { name: 'Copy order number' })
+  ).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled()
+  expect(
+    screen.getByRole('textbox', { name: 'Search by order number...' })
+  ).toBeVisible()
+})
+
+it('distinguishes a failed order lookup from an empty result and lets the user retry', async () => {
+  await act(() => i18n.changeLanguage('en'))
+  vi.spyOn(api, 'get')
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({
+      data: { success: true, data: { items: [], total: 0 } },
+    })
+  render(
+    <I18nextProvider i18n={i18n}>
+      <BillingHistoryDialog open onOpenChange={vi.fn()} />
+    </I18nextProvider>
+  )
+  expect(
+    await screen.findByText('Failed to load billing history')
+  ).toBeVisible()
+  expect(screen.queryByText('No billing records found')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText('No billing records found')).toBeVisible()
 })

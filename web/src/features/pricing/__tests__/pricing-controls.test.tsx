@@ -20,6 +20,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { EmptyState } from '../components/empty-state'
 import { PricingSidebar } from '../components/pricing-sidebar'
 import {
   PricingToolbar,
@@ -27,6 +28,28 @@ import {
 } from '../components/pricing-toolbar'
 import { filterByQuotaType } from '../lib/filters'
 import type { PricingModel } from '../types'
+
+it('wraps a long unmatched model ID and offers a keyboard-accessible reset', async () => {
+  const user = userEvent.setup()
+  const reset = vi.fn()
+  const query = 'extendedmodelidentifier'.repeat(6)
+  render(
+    <EmptyState
+      searchQuery={query}
+      hasActiveFilters={false}
+      onClearFilters={reset}
+    />
+  )
+  const message = screen.getByRole('status')
+  expect(message).toHaveTextContent(query)
+  expect(message).toHaveClass('wrap-anywhere', 'w-full')
+  await user.tab()
+  expect(
+    screen.getByRole('button', { name: 'Clear all filters' })
+  ).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(reset).toHaveBeenCalledOnce()
+})
 
 function toolbarProps(): PricingToolbarProps {
   return {

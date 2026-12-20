@@ -30,10 +30,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createJSONStorage } from 'zustand/middleware'
 
 import { api } from '@/lib/api'
-import {
-  formatModelCardTags,
-  parseModelCardTags,
-} from '@/lib/model-card-tags'
+import { formatModelCardTags, parseModelCardTags } from '@/lib/model-card-tags'
 import {
   DEFAULT_CURRENCY_CONFIG,
   useSystemConfigStore,
@@ -92,6 +89,39 @@ afterEach(() => {
 })
 
 describe('model cards', () => {
+  it('gives long model IDs two lines and keeps details and copy actions independent', async () => {
+    const user = userEvent.setup()
+    const onClick = vi.fn()
+    const model = pricingModel({
+      model_name: 'provider/extra-long-video-generation-model-2026',
+      supported_endpoint_types: ['openai-video'],
+    })
+    render(<ModelCard model={model} onClick={onClick} featured />)
+    const title = screen.getByRole('heading', { name: model.model_name })
+    expect(title).toHaveClass('line-clamp-2', 'wrap-anywhere')
+    const heading = title.closest('.model-card-heading')
+    expect(heading).toHaveClass('flex-nowrap', 'justify-between')
+    const actions = screen
+      .getByRole('button', { name: 'Copy model name' })
+      .closest<HTMLDivElement>('.model-card-actions')
+    expect(heading).toContainElement(actions)
+    expect(actions).toHaveClass('flex-nowrap', 'shrink-0')
+    expect(actions).toContainElement(
+      screen.getByRole('button', { name: 'View model details' })
+    )
+    expect(screen.getByRole('group', { name: 'Tags' })).toHaveTextContent(
+      'Featured'
+    )
+    expect(title.closest('[data-slot="card"]')).toHaveAttribute(
+      'data-modality',
+      'video'
+    )
+    await user.click(screen.getByRole('button', { name: 'Copy model name' }))
+    expect(onClick).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'View model details' }))
+    expect(onClick).toHaveBeenCalledWith(model.model_name)
+  })
+
   it('shows separate generic and image cache prices including a free image cache', () => {
     render(
       <CachedPriceCell
@@ -783,7 +813,11 @@ describe('model cards', () => {
     })
     const tagGroup = screen.getByRole('group', { name: 'Tags' })
     expect(specs).toHaveClass('flex-wrap')
-    expect(tagGroup).toHaveClass('flex-wrap')
+    expect(tagGroup).toHaveClass('flex-wrap', 'bg-transparent')
+    expect(tagGroup).not.toHaveClass('model-card-pricing')
+    expect(screen.getByRole('group', { name: 'Pricing' })).toHaveClass(
+      'model-card-pricing'
+    )
     expect(specs.firstElementChild).toHaveClass('rounded-sm')
     expect(within(tagGroup).getByText('满血')).toHaveClass('rounded-sm')
     expect(screen.getByRole('group', { name: 'Pricing' })).toHaveClass(

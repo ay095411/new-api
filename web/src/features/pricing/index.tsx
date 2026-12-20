@@ -94,6 +94,7 @@ export function Pricing() {
     activeFilterCount,
     availableTags,
     clearFilters,
+    clearAll,
     clearSearch,
   } = useFilters(models || [], modelOrder)
 
@@ -159,18 +160,13 @@ export function Pricing() {
     filteredModels,
   ])
 
-  const handleClearAll = useCallback(() => {
-    clearFilters()
-    clearSearch()
-  }, [clearFilters, clearSearch])
-
   const renderPricingContent = () => {
     if (filteredModels.length === 0) {
       return (
         <EmptyState
           searchQuery={searchInput}
           hasActiveFilters={hasActiveFilters}
-          onClearFilters={handleClearAll}
+          onClearFilters={clearAll}
         />
       )
     }
@@ -243,7 +239,7 @@ export function Pricing() {
         />
 
         <PageTransition className='relative mx-auto w-full max-w-[1800px] px-3 pt-[calc(4.75rem+var(--top-notice-height,0px))] pb-8 sm:px-6 sm:pt-[calc(5.25rem+var(--top-notice-height,0px))] sm:pb-10 xl:px-8'>
-          <header className='mb-5 flex flex-col gap-3 pt-2 lg:flex-row lg:items-end lg:justify-between lg:gap-6'>
+          <header className='catalog-heading mb-5 flex flex-col gap-3 pt-2 lg:flex-row lg:items-end lg:justify-between lg:gap-6'>
             <div className='min-w-0 space-y-1'>
               <h1 className='font-serif text-2xl font-bold tracking-tight sm:text-3xl'>
                 {t('Model Square')}

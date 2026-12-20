@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { expect, test, vi } from 'vitest'
@@ -88,7 +88,11 @@ test('falls back to the built-in badge when no illustration is configured', () =
     top_notice_image: '',
   })
 
-  expect(screen.getByTestId('top-notice-badge')).toBeInTheDocument()
+  expect(screen.getByTestId('top-notice-badge')).toHaveAttribute(
+    'aria-hidden',
+    'true'
+  )
+  expect(screen.getByRole('button', { name: '量大可谈' })).toBeVisible()
   expect(screen.queryByTestId('top-notice-image')).not.toBeInTheDocument()
 })
 
@@ -126,6 +130,54 @@ test('clears the footprint while it is hidden', () => {
   expect(
     document.documentElement.style.getPropertyValue('--top-notice-height')
   ).toBe('')
+})
+
+test('lets keyboard users read a clipped notice without opening the support dialog', async () => {
+  const message = 'Announcement '.repeat(20).trim()
+  renderBar({ top_notice_enabled: true, top_notice_text: message })
+  const user = userEvent.setup()
+  const trigger = screen.getByRole('button', { name: message })
+  expect(trigger).toHaveClass('min-w-0', 'shrink')
+  expect(within(trigger).getByText(message)).toHaveClass('truncate')
+  trigger.focus()
+  await user.keyboard('{Enter}')
+  const detail = await screen.findByRole('dialog')
+  expect(within(detail).getByText(message)).toHaveClass('wrap-anywhere')
+  await user.keyboard('{Escape}')
+  expect(trigger).toHaveFocus()
+})
+
+test('falls back to the announcement badge when the supplied illustration cannot load', () => {
+  renderBar({
+    top_notice_enabled: true,
+    top_notice_text: 'News',
+    top_notice_image: '/missing.png',
+  })
+  fireEvent.error(screen.getByTestId('top-notice-image'))
+  expect(screen.getByTestId('top-notice-badge')).toBeVisible()
+})
+
+test('preserves a white quiet zone and retries the original QR image after a load failure', async () => {
+  renderBar({
+    top_notice_enabled: true,
+    top_notice_text: 'News',
+    top_notice_qrcode: '/help.png',
+  })
+  const user = userEvent.setup()
+  const trigger = screen.getByRole('button', { name: 'Contact support' })
+  await user.click(trigger)
+  const image = await screen.findByRole('img', { name: 'Support QR code' })
+  expect(image.parentElement).toHaveClass('bg-white', 'p-4')
+  expect(image).toHaveClass('object-contain', 'aspect-square')
+  fireEvent.error(image)
+  expect(screen.getByRole('alert')).toHaveTextContent('Failed to load image')
+  await user.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(screen.getByRole('img', { name: 'Support QR code' })).toHaveAttribute(
+    'src',
+    '/help.png'
+  )
+  await user.keyboard('{Escape}')
+  expect(trigger).toHaveFocus()
 })
 
 test('opens the configured support QR code', async () => {
