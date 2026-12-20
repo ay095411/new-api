@@ -196,4 +196,40 @@ describe('auth entry pages', () => {
       '/uploads/wechat.png'
     )
   })
+
+  it('keeps sign-up labels, email verification fields, and password visibility accessible', async () => {
+    const user = userEvent.setup()
+    await renderAuthRoute('/sign-up', {
+      register_enabled: true,
+      email_verification: true,
+    })
+
+    expect(
+      await screen.findByRole('heading', { name: '创建一个账户' })
+    ).toBeVisible()
+    expect(screen.getByLabelText('用户名')).toHaveAttribute(
+      'autocomplete',
+      'username'
+    )
+    const password = screen.getByLabelText('密码')
+    const confirmPassword = screen.getByLabelText('确认密码')
+    expect(password).toHaveAttribute('type', 'password')
+    expect(confirmPassword).toHaveAttribute('type', 'password')
+
+    const toggleButtons = screen.getAllByRole('button', { name: '显示密码' })
+    expect(toggleButtons).toHaveLength(2)
+    await user.click(toggleButtons[0])
+    expect(password).toHaveAttribute('type', 'text')
+    await user.click(toggleButtons[1])
+    expect(confirmPassword).toHaveAttribute('type', 'text')
+
+    expect(screen.getByLabelText('电子邮件（验证必需）')).toHaveAttribute(
+      'autocomplete',
+      'email'
+    )
+    expect(screen.getByLabelText('验证码')).toHaveAttribute(
+      'autocomplete',
+      'one-time-code'
+    )
+  })
 })

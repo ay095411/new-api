@@ -17,7 +17,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Gift, Loader2 } from 'lucide-react'
+import {
+  Gift,
+  KeyRound,
+  Loader2,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+  UserPlus,
+  UserRound,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -271,7 +280,10 @@ export function SignUpForm({
               name='username'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('Username')}</FormLabel>
+                  <FormLabel>
+                    <UserRound aria-hidden className='text-primary size-4' />
+                    {t('Username')}
+                  </FormLabel>
                   <FormControl>
                     <Input
                       placeholder={t('Enter your username')}
@@ -290,9 +302,13 @@ export function SignUpForm({
               name='password'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t('Password')}</FormLabel>
+                  <FormLabel>
+                    <LockKeyhole aria-hidden className='text-primary size-4' />
+                    {t('Password')}
+                  </FormLabel>
                   <FormControl describedBy='sign-up-password-strength'>
                     <PasswordInput
+                      className='[&_input]:pe-12'
                       placeholder={t('Enter password (8–128 characters)')}
                       autoComplete='new-password'
                       {...field}
@@ -315,9 +331,13 @@ export function SignUpForm({
               name='confirmPassword'
               render={({ field, fieldState }) => (
                 <FormItem>
-                  <FormLabel>{t('Confirm password')}</FormLabel>
+                  <FormLabel>
+                    <ShieldCheck aria-hidden className='text-primary size-4' />
+                    {t('Confirm password')}
+                  </FormLabel>
                   <FormControl describedBy='sign-up-password-confirmation-status'>
                     <PasswordInput
+                      className='[&_input]:pe-12'
                       placeholder={t('Confirm password')}
                       autoComplete='new-password'
                       {...field}
@@ -344,6 +364,7 @@ export function SignUpForm({
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
+                        <Mail aria-hidden className='text-primary size-4' />
                         {t('Email (required for verification)')}
                       </FormLabel>
                       <FormControl>
@@ -362,6 +383,7 @@ export function SignUpForm({
                 {/* Verification Code Field */}
                 <div className='grid gap-2'>
                   <Label htmlFor='signup-verification-code'>
+                    <KeyRound aria-hidden className='text-primary size-4' />
                     {t('Verification code')}
                   </Label>
                   <div className='flex items-center gap-2'>
@@ -424,7 +446,11 @@ export function SignUpForm({
               !turnstileReady
             }
           >
-            {isLoading ? <Loader2 className='h-4 w-4 animate-spin' /> : null}
+            {isLoading ? (
+              <Loader2 className='h-4 w-4 animate-spin' />
+            ) : (
+              <UserPlus className='size-4' aria-hidden />
+            )}
             {t('Create account')}
           </Button>
         )}

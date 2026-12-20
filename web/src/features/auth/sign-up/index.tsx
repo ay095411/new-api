@@ -47,8 +47,8 @@ export function SignUp() {
 
   return (
     <AuthLayout appearance='account'>
-      <div className='w-full space-y-8'>
-        <div className='space-y-2'>
+      <div className='sign-in-panel w-full space-y-8'>
+        <div className='sign-in-heading space-y-2'>
           <h2 className='text-3xl font-semibold tracking-tight'>
             {t('Create an account')}
           </h2>

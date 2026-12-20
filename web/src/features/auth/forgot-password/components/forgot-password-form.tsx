@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowRight, Loader2 } from 'lucide-react'
+import { ArrowRight, Loader2, Mail } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -109,12 +109,15 @@ export function ForgotPasswordForm({
           name='email'
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{t('Email')}</FormLabel>
+              <FormLabel>
+                <Mail aria-hidden className='text-primary size-4' />
+                {t('Email')}
+              </FormLabel>
               <FormControl>
                 <Input
                   type='email'
                   autoComplete='email'
-                  placeholder='name@example.com'
+                  placeholder={t('name@example.com')}
                   {...field}
                 />
               </FormControl>

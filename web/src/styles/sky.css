@@ -1178,6 +1178,10 @@ body:not([data-theme-preset]) {
       height: 2.25rem;
       border-radius: 50%;
     }
+    & div:has(> input[autocomplete]) + button {
+      height: 2.875rem;
+      border-radius: 0.875rem;
+    }
     & button[type='submit'] {
       min-height: 3rem;
       border-radius: 1rem;
