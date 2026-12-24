@@ -1,7 +1,11 @@
 package router
 
 import (
+	"bytes"
+	"encoding/base64"
 	"fmt"
+	"image/jpeg"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,7 +13,10 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
+	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/i18n"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/plugins"
@@ -180,4 +187,126 @@ func setupRelayRouterTestDB(t *testing.T) {
 			require.NoError(t, os.Unsetenv("SQL_DSN"))
 		}
 	})
+}
+
+func TestImageUsageLog(t *testing.T) {
+	h := newRelayHarness(t)
+	previous := constant.ImageLogEnabled
+	constant.ImageLogEnabled = true
+	t.Cleanup(func() { constant.ImageLogEnabled = previous })
+	channel := h.newChannel(constant.ChannelTypeOpenAI, "upstream-secret")
+	channel.Models = "gpt-image-1"
+	h.install(t, channel)
+	engine := gin.New()
+	engine.Use(middleware.RequestId())
+	SetRelayRouter(engine)
+	SetTaskPluginProtocolRouter(engine)
+
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+	const response = `{"created":123,"data":[{"url":"https://cdn.example.org/art","revised_prompt":"a blue sail"},{"b64_json":"` + png + `","url":"https://cdn.example.org/b"},{"revised_prompt":"no image"}],"private":"secret"}`
+	h.upstream.respond = func(w http.ResponseWriter, _ int, req capturedRequest) {
+		if strings.Contains(req.Body, `"stream":true`) {
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, "data: {\"type\":\"image_generation.partial_image\",\"url\":\"https://cdn.example.org/partial\"}\n\n"+
+				"data: {\"type\":\"image_generation.completed\",\"url\":\"https://cdn.example.org/final\"}\n\ndata: [DONE]\n\n")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if req.URL == "/v1/images/edits" {
+			fmt.Fprint(w, `{"data":{"url":"https://cdn.example.org/edit?api_key=private","revised_prompt":"edited sail"}}`)
+			return
+		}
+		fmt.Fprint(w, response)
+	}
+	send := func(path, contentType, body string) (string, string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+relayTestToken)
+		req.Header.Set("Content-Type", contentType)
+		out := httptest.NewRecorder()
+		engine.ServeHTTP(out, req)
+		require.Equal(t, http.StatusOK, out.Code, out.Body.String())
+		requestID := out.Header().Get(common.RequestIdKey)
+		require.NotEmpty(t, requestID)
+		var log model.Log
+		require.NoError(t, model.LOG_DB.Where("request_id = ? AND type = ?", requestID, model.LogTypeConsume).First(&log).Error)
+		assert.Equal(t, h.userID, log.UserId)
+		assert.Contains(t, log.Other, path)
+		assert.NotContains(t, log.Other, "sailboat")
+		assert.NotContains(t, log.Other, png)
+		return requestID, out.Body.String()
+	}
+	read := func(id string, viewer, role int) string {
+		t.Helper()
+		out := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(out)
+		c.Request = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/log/image/%s?user_id=%d", id, h.userID), nil)
+		c.Params = gin.Params{{Key: "request_id", Value: id}}
+		c.Set("id", viewer)
+		c.Set("role", role)
+		controller.GetImageLog(c)
+		require.Equal(t, http.StatusOK, out.Code)
+		return out.Body.String()
+	}
+
+	const generations = "/v1/images/generations"
+	id, body := send(generations, gin.MIMEJSON, `{"model":"gpt-image-1","prompt":"sailboat","n":2,"stream":false,"output_compression":0,"api_key":"secret","user":"private"}`)
+	assert.Equal(t, response, body)
+	owner := read(id, h.userID, common.RoleCommonUser)
+	assert.JSONEq(t, owner, read(id, h.userID+1, common.RoleAdminUser))
+	assert.NotContains(t, owner, "secret")
+	assert.NotContains(t, owner, "private")
+	assert.NotContains(t, owner, png)
+	var details struct {
+		Data struct {
+			Request map[string]any
+			Images  []struct {
+				Preview string
+				Revised string `json:"revised_prompt"`
+			}
+		}
+	}
+	require.NoError(t, common.UnmarshalJsonStr(owner, &details))
+	assert.Equal(t, map[string]any{"model": "gpt-image-1", "prompt": "sailboat", "n": float64(2), "stream": false, "output_compression": float64(0)}, details.Data.Request)
+	require.Len(t, details.Data.Images, 2)
+	assert.Equal(t, "a blue sail", details.Data.Images[0].Revised)
+	assert.Equal(t, "https://cdn.example.org/art", details.Data.Images[0].Preview)
+	thumbnail, ok := strings.CutPrefix(details.Data.Images[1].Preview, "data:image/jpeg;base64,")
+	require.True(t, ok)
+	decoded, err := base64.StdEncoding.DecodeString(thumbnail)
+	require.NoError(t, err)
+	_, err = jpeg.Decode(bytes.NewReader(decoded))
+	require.NoError(t, err)
+	const unavailable = `{"success":true,"message":"","data":null}`
+	assert.JSONEq(t, unavailable, read(id, h.userID+1, common.RoleCommonUser))
+	assert.JSONEq(t, unavailable, read("expired", h.userID, common.RoleCommonUser))
+
+	streamID, stream := send(generations, gin.MIMEJSON, `{"model":"gpt-image-1","prompt":"sailboat","stream":true}`)
+	assert.Contains(t, stream, "partial_image")
+	streamDetails := read(streamID, h.userID, common.RoleCommonUser)
+	assert.Contains(t, streamDetails, "https://cdn.example.org/final")
+	assert.NotContains(t, streamDetails, "partial")
+
+	var form bytes.Buffer
+	writer := multipart.NewWriter(&form)
+	require.NoError(t, writer.WriteField("model", "gpt-image-1"))
+	require.NoError(t, writer.WriteField("prompt", "edit sailboat"))
+	part, err := writer.CreateFormFile("image", "private.png")
+	require.NoError(t, err)
+	source, err := base64.StdEncoding.DecodeString(png)
+	require.NoError(t, err)
+	_, err = part.Write(source)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	editID, _ := send("/v1/images/edits", writer.FormDataContentType(), form.String())
+	edit := read(editID, h.userID, common.RoleCommonUser)
+	assert.Contains(t, edit, "edit sailboat")
+	assert.Contains(t, edit, "edited sail")
+	assert.NotContains(t, edit, "private")
+	assert.NotContains(t, edit, png)
+
+	constant.ImageLogEnabled = false
+	disabledID, _ := send(generations, gin.MIMEJSON, `{"model":"gpt-image-1","prompt":"sailboat"}`)
+	constant.ImageLogEnabled = true
+	assert.JSONEq(t, unavailable, read(disabledID, h.userID, common.RoleCommonUser))
 }

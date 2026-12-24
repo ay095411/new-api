@@ -22,13 +22,22 @@ import {
   getCoreRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createInstance } from 'i18next'
 import { I18nextProvider } from 'react-i18next'
 import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import en from '@/i18n/locales/en.json'
 import zh from '@/i18n/locales/zh.json'
+import { api } from '@/lib/api'
 import {
   DEFAULT_CURRENCY_CONFIG,
   useSystemConfigStore,
@@ -99,8 +108,9 @@ const plugin = {
 }
 const previousConfig = useSystemConfigStore.getState().config
 let client: QueryClient
-const i18n = createInstance()
+let i18n: ReturnType<typeof createInstance>
 beforeEach(async () => {
+  i18n = createInstance()
   await i18n.init({
     lng: 'en',
     resources: { en },
@@ -118,6 +128,7 @@ beforeEach(async () => {
   )
 })
 afterEach(() => {
+  cleanup()
   client.clear()
   useSystemConfigStore.getState().setConfig(previousConfig)
 })
@@ -131,6 +142,114 @@ function renderPreview(other: LogOtherData, isAdmin = true, type?: number) {
   )
   return screen.getByRole('button', { name: /./ })
 }
+
+test('opening an image log loads the parameters and both results and allows enlarging the preview', async ({
+  onTestFinished,
+}) => {
+  // Base UI's scroll area reads the Web Animations API, absent in jsdom.
+  if (!HTMLElement.prototype.getAnimations) {
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+      configurable: true,
+      value: () => [],
+    })
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+    })
+  }
+  const prompt = 'sailboat '.repeat(80).trim()
+  const thumbnail = 'data:image/jpeg;base64,/9j/2Q=='
+  const request = vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        request: { prompt, n: 2, stream: false, output_compression: 0 },
+        response: { status: 200 },
+        images: [
+          {
+            position: 1,
+            format: 'url',
+            preview: 'https://cdn.example.org/a?sig=short-lived',
+            revised_prompt: 'blue sail',
+          },
+          { position: 2, format: 'b64_json', preview: thumbnail },
+        ],
+      },
+    },
+  })
+  const row = renderPreview({ request_path: '/v1/images/generations' }, false)
+  expect(request).not.toHaveBeenCalled()
+  fireEvent.click(row)
+  expect(await screen.findByText(prompt)).toBeVisible()
+  expect(request).toHaveBeenCalledWith('/api/log/image/req-1?user_id=1')
+  expect(screen.getByText(prompt)).toHaveClass('wrap-anywhere')
+  expect(screen.getByText('output_compression')).toHaveClass('wrap-anywhere')
+  expect(screen.getByText('0')).toBeVisible()
+  expect(screen.getByText('blue sail')).toBeVisible()
+  expect(screen.getByText('https://cdn.example.org/a')).toBeVisible()
+  expect(screen.queryByText(/short-lived/)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Copy URL' })).toBeVisible()
+  const images = screen.getAllByRole('img', { name: 'Generated image' })
+  expect(images).toHaveLength(2)
+  expect(images[0]).toHaveAttribute('referrerpolicy', 'no-referrer')
+  fireEvent.error(images[0])
+  expect(screen.getByText('Failed to load image')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Click to view image 2' }))
+  const enlarged = await screen.findByRole('dialog', { name: 'Image Preview' })
+  expect(within(enlarged).getByRole('img')).toHaveAttribute('src', thumbnail)
+  expect(enlarged).not.toHaveTextContent(thumbnail)
+})
+
+test('an expired image log keeps the regular log details available', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: { success: true, data: null },
+  })
+  fireEvent.click(renderPreview({ request_path: '/v1/images/edits' }))
+  expect(
+    await screen.findByText('Image details were not saved or have expired.')
+  ).toBeVisible()
+  expect(screen.getByText('req-1')).toBeVisible()
+})
+
+test('retrying a failed details request rejects unsafe previews and flags a truncated response', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(api, 'get')
+    .mockResolvedValueOnce({ data: { success: false, message: 'Unavailable' } })
+    .mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          request: { prompt: 'forest' },
+          response: { status: 200 },
+          images: [
+            { position: 1, format: 'url', preview: 'javascript:alert(1)' },
+          ],
+          truncated: true,
+        },
+      },
+    })
+  await user.click(renderPreview({ request_path: '/v1/images/generations' }))
+  await user.click(await screen.findByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText('Preview unavailable')).toBeVisible()
+  expect(
+    screen.getByText('Only part of the image response was retained.')
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('img', { name: 'Generated image' })
+  ).not.toBeInTheDocument()
+})
+
+test('opening a discarded task does not fetch image content', async () => {
+  const request = vi.spyOn(api, 'get')
+  fireEvent.click(
+    renderPreview({
+      request_path: '/v1/images/generations',
+      is_task: true,
+      result_discarded: true,
+    })
+  )
+  expect(await screen.findByRole('dialog')).toBeVisible()
+  expect(request).not.toHaveBeenCalled()
+})
 
 test('keeps log details open when the parent refreshes with unchanged data', async () => {
   const other = { model_price: 0.25 }

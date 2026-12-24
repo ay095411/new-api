@@ -16,6 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Image01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { GitBranch, Sparkles, KeyRound } from 'lucide-react'
 import { useMemo, useState } from 'react'
@@ -68,6 +70,7 @@ import {
 } from '../../lib/format'
 import {
   isDisplayableLogType,
+  isImageLog,
   isTimingLogType,
   getLogTypeConfig,
   isPerCallBilling,
@@ -887,6 +890,13 @@ export function useCommonLogsColumns(
                 onClick={() => setDialogOpen(true)}
                 title={t('Click to view full details')}
               >
+                {isImageLog(log, other) && (
+                  <HugeiconsIcon
+                    icon={Image01Icon}
+                    className='text-primary size-3.5 shrink-0'
+                    aria-label={t('Image Generation')}
+                  />
+                )}
                 {detailPreview}
               </button>
               <DetailsDialog

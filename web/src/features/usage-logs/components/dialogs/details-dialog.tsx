@@ -93,6 +93,7 @@ import {
 import { buildQuotaAuditOperation } from '../../lib/quota-audit-operation'
 import {
   getLogTypeConfig,
+  isImageLog,
   isPerCallBilling,
   isTimingLogType,
 } from '../../lib/utils'
@@ -103,6 +104,7 @@ import {
   RequestPluginAdminSteps,
   RequestPluginRecord,
 } from '../request-plugin-record'
+import { ImageLogDetails } from './image-log-details'
 import { DetailRow, DetailSection } from './log-detail-layout'
 
 // Maps a channel-update changed-field token (as recorded by the backend audit)
@@ -815,6 +817,14 @@ export function DetailsDialog(props: DetailsDialogProps) {
             />
           )}
         </div>
+
+        {props.open && isImageLog(props.log, other) && (
+          <ImageLogDetails
+            key={props.log.request_id}
+            requestId={props.log.request_id}
+            userId={props.log.user_id}
+          />
+        )}
 
         {/* Request conversion (admin only, not for refund) */}
         {showConversion && (

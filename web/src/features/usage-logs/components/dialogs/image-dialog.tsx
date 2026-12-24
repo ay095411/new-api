@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 interface ImageDialogProps {
   imageUrl: string
+  showUrl?: boolean
   taskId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -32,6 +33,7 @@ interface ImageDialogProps {
 
 export function ImageDialog({
   imageUrl,
+  showUrl = true,
   taskId,
   open,
   onOpenChange,
@@ -82,6 +84,7 @@ export function ImageDialog({
             {/* Actual Image */}
             <img
               src={imageUrl}
+              referrerPolicy='no-referrer'
               alt={t('Generated image')}
               className={`max-h-[550px] w-full rounded-lg object-contain ${
                 isLoading || hasError ? 'opacity-0' : 'opacity-100'
@@ -102,11 +105,13 @@ export function ImageDialog({
           </div>
 
           {/* Image URL */}
-          <div className='bg-muted mt-4 rounded-md p-3'>
-            <p className='text-muted-foreground font-mono text-xs break-all'>
-              {imageUrl}
-            </p>
-          </div>
+          {showUrl && (
+            <div className='bg-muted mt-4 rounded-md p-3'>
+              <p className='text-muted-foreground font-mono text-xs break-all'>
+                {imageUrl}
+              </p>
+            </div>
+          )}
         </div>
       </ScrollArea>
     </Dialog>

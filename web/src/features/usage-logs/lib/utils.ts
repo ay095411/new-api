@@ -32,12 +32,14 @@ import {
   DISPLAYABLE_LOG_TYPES,
   TIMING_LOG_TYPES,
 } from '../constants'
+import type { UsageLog } from '../data/schema'
 import type {
   GetLogsParams,
   GetLogsResponse,
   FetchLogsConfig,
   GetMidjourneyLogsParams,
   GetTaskLogsParams,
+  LogOtherData,
 } from '../types'
 
 export { buildQueryParams } from './query-params'
@@ -58,6 +60,18 @@ export function isDisplayableLogType(type: number): boolean {
  */
 export function isTimingLogType(type: number): boolean {
   return (TIMING_LOG_TYPES as readonly number[]).includes(type)
+}
+
+export function isImageLog(log: UsageLog, other: LogOtherData | null): boolean {
+  return (
+    log.type === 2 &&
+    !!log.request_id &&
+    !other?.is_task &&
+    !other?.result_discarded &&
+    !other?.violation_fee &&
+    (other?.request_path === '/v1/images/generations' ||
+      other?.request_path === '/v1/images/edits')
+  )
 }
 
 /**
