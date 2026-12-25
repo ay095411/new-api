@@ -32,6 +32,7 @@ export type TopNavLink = {
   /** Open in a new tab; used when the destination leaves the SPA immediately. */
   newTab?: boolean
   badge?: string
+  badgeVariant?: 'amber' | 'emerald'
 }
 
 /**
@@ -96,6 +97,19 @@ export function useTopNavLinks(): TopNavLink[] {
       // current page instead of navigating it away.
       newTab: true,
       badge: t('Beta'),
+    })
+  }
+
+  // Pelican test has its own HeaderNavModules entry independent of canvas_link.
+  const pelican = modules?.pelican
+  if (pelican && typeof pelican === 'object' && pelican.enabled) {
+    const requiresAuth = pelican.requireAuth && !isAuthed
+    links.push({
+      title: t('Pelican test'),
+      href: '/pelican',
+      requiresAuth,
+      badge: t('New'),
+      badgeVariant: 'emerald',
     })
   }
 

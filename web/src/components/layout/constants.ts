@@ -63,3 +63,10 @@ export const MOBILE_DRAWER_CONFIG = {
     'fixed inset-x-0 bottom-3 z-50 mx-auto w-[95%] rounded-xl border border-border bg-background p-4 shadow-lg md:hidden',
   overlayClassName: 'fixed inset-0 z-40 bg-black/50 backdrop-blur-sm',
 } as const
+
+export const NAV_BADGE_VARIANT_CLASSES = {
+  amber:
+    'border-amber-500/25 bg-amber-500/12 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300',
+  emerald:
+    'border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/15 dark:text-emerald-300',
+} as const

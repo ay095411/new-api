@@ -56,6 +56,7 @@ import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { defaultTopNavLinks } from '../config/top-nav.config'
+import { NAV_BADGE_VARIANT_CLASSES } from '../constants'
 import type { TopNavLink } from '../types'
 import { HeaderLogo } from './header-logo'
 
@@ -355,7 +356,14 @@ export function PublicHeader(props: PublicHeaderProps) {
                     >
                       <span>{t(link.title)}</span>
                       {link.badge && (
-                        <span className='-mt-2.5 ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                        <span
+                          className={cn(
+                            '-mt-2.5 ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap',
+                            NAV_BADGE_VARIANT_CLASSES[
+                              link.badgeVariant ?? 'amber'
+                            ]
+                          )}
+                        >
                           {t(link.badge)}
                         </span>
                       )}
@@ -385,7 +393,14 @@ export function PublicHeader(props: PublicHeaderProps) {
                     >
                       {t(link.title)}
                       {link.badge && (
-                        <span className='ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] align-middle text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                        <span
+                          className={cn(
+                            'ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] align-middle text-[9.5px] leading-none font-medium whitespace-nowrap',
+                            NAV_BADGE_VARIANT_CLASSES[
+                              link.badgeVariant ?? 'amber'
+                            ]
+                          )}
+                        >
                           {t(link.badge)}
                         </span>
                       )}
@@ -406,7 +421,14 @@ export function PublicHeader(props: PublicHeaderProps) {
                   >
                     {t(link.title)}
                     {link.badge && (
-                      <span className='ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] align-middle text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                      <span
+                        className={cn(
+                          'ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] align-middle text-[9.5px] leading-none font-medium whitespace-nowrap',
+                          NAV_BADGE_VARIANT_CLASSES[
+                            link.badgeVariant ?? 'amber'
+                          ]
+                        )}
+                      >
                         {t(link.badge)}
                       </span>
                     )}
@@ -503,7 +525,14 @@ export function PublicHeader(props: PublicHeaderProps) {
                             {t(link.title)}
                           </span>
                           {link.badge && (
-                            <span className='bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-xs'>
+                            <span
+                              className={cn(
+                                'rounded-full border px-2 py-0.5 text-xs font-medium',
+                                link.badgeVariant
+                                  ? NAV_BADGE_VARIANT_CLASSES[link.badgeVariant]
+                                  : 'bg-muted text-muted-foreground border-transparent'
+                              )}
+                            >
                               {t(link.badge)}
                             </span>
                           )}

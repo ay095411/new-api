@@ -179,12 +179,21 @@ test('opening an image log loads the parameters and both results and allows enla
   const row = renderPreview({ request_path: '/v1/images/generations' }, false)
   expect(request).not.toHaveBeenCalled()
   fireEvent.click(row)
-  expect(await screen.findByText(prompt)).toBeVisible()
+  expect(await screen.findByText('Request parameters')).toBeVisible()
   expect(request).toHaveBeenCalledWith('/api/log/image/req-1?user_id=1')
+  // Both sections start collapsed so large prompts and images do not crowd the dialog.
+  expect(screen.queryByText(prompt)).not.toBeInTheDocument()
+  expect(screen.queryByRole('img', { name: 'Generated image' })).not.toBeInTheDocument()
+
+  const expandButtons = screen.getAllByRole('button', { name: 'Expand' })
+  fireEvent.click(expandButtons[0])
+  expect(await screen.findByText(prompt)).toBeVisible()
   expect(screen.getByText(prompt)).toHaveClass('wrap-anywhere')
   expect(screen.getByText('output_compression')).toHaveClass('wrap-anywhere')
   expect(screen.getByText('0')).toBeVisible()
-  expect(screen.getByText('blue sail')).toBeVisible()
+
+  fireEvent.click(expandButtons[1])
+  expect(await screen.findByText('blue sail')).toBeVisible()
   expect(screen.getByText('https://cdn.example.org/a')).toBeVisible()
   expect(screen.queryByText(/short-lived/)).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Copy URL' })).toBeVisible()
@@ -197,6 +206,33 @@ test('opening an image log loads the parameters and both results and allows enla
   const enlarged = await screen.findByRole('dialog', { name: 'Image Preview' })
   expect(within(enlarged).getByRole('img')).toHaveAttribute('src', thumbnail)
   expect(enlarged).not.toHaveTextContent(thumbnail)
+})
+
+test('hides revised_prompt when it duplicates the request prompt', async () => {
+  const prompt = 'pelican riding a bicycle'
+  vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        request: { prompt },
+        response: { status: 200 },
+        images: [
+          {
+            position: 1,
+            format: 'b64_json',
+            preview: 'data:image/jpeg;base64,/9j/2Q==',
+            revised_prompt: `  ${prompt}  `,
+          },
+        ],
+      },
+    },
+  })
+  fireEvent.click(renderPreview({ request_path: '/v1/images/generations' }, false))
+  const expandButtons = await screen.findAllByRole('button', { name: 'Expand' })
+  fireEvent.click(expandButtons[0])
+  fireEvent.click(expandButtons[1])
+  expect(await screen.findAllByText(prompt)).toHaveLength(1)
+  expect(screen.queryByText('Revised prompt')).not.toBeInTheDocument()
 })
 
 test('an expired image log keeps the regular log details available', async () => {
@@ -229,6 +265,8 @@ test('retrying a failed details request rejects unsafe previews and flags a trun
     })
   await user.click(renderPreview({ request_path: '/v1/images/generations' }))
   await user.click(await screen.findByRole('button', { name: 'Retry' }))
+  const expandButtons = await screen.findAllByRole('button', { name: 'Expand' })
+  await user.click(expandButtons[1])
   expect(await screen.findByText('Preview unavailable')).toBeVisible()
   expect(
     screen.getByText('Only part of the image response was retained.')

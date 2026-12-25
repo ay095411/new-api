@@ -29,16 +29,28 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 
-import type { TopNavLink } from '../types'
+import { NAV_BADGE_VARIANT_CLASSES } from '../constants'
+import type { NavBadgeVariant, TopNavLink } from '../types'
 
 type TopNavProps = React.HTMLAttributes<HTMLElement> & {
   links: TopNavLink[]
 }
 
 /** 角标：与侧栏、公共顶栏保持同一套琥珀色胶囊样式。 */
-function NavLinkBadge({ children }: { children: React.ReactNode }) {
+function NavLinkBadge({
+  children,
+  variant = 'amber',
+}: {
+  children: React.ReactNode
+  variant?: NavBadgeVariant
+}) {
   return (
-    <span className='-mt-2 ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+    <span
+      className={cn(
+        '-mt-2 ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap',
+        NAV_BADGE_VARIANT_CLASSES[variant]
+      )}
+    >
       {children}
     </span>
   )
@@ -81,6 +93,7 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                 external,
                 newTab,
                 badge,
+                badgeVariant,
               }) => {
                 if (disabled) {
                   return (
@@ -92,7 +105,12 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                     >
                       <span>{title}</span>
                       {badge && (
-                        <span className='rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-0.5 text-[10px] leading-none font-medium text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                        <span
+                          className={cn(
+                            'rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium',
+                            NAV_BADGE_VARIANT_CLASSES[badgeVariant ?? 'amber']
+                          )}
+                        >
                           {badge}
                         </span>
                       )}
@@ -112,7 +130,11 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                           className={!isActive ? 'text-muted-foreground' : ''}
                         >
                           {title}
-                          {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
+                          {badge && (
+                            <NavLinkBadge variant={badgeVariant}>
+                              {badge}
+                            </NavLinkBadge>
+                          )}
                         </a>
                       ) : (
                         <Link
@@ -120,7 +142,11 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                           className={!isActive ? 'text-muted-foreground' : ''}
                         >
                           {title}
-                          {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
+                          {badge && (
+                            <NavLinkBadge variant={badgeVariant}>
+                              {badge}
+                            </NavLinkBadge>
+                          )}
                         </Link>
                       )
                     }
@@ -141,7 +167,16 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
         {...props}
       >
         {normalizedLinks.map(
-          ({ title, href, isActive, disabled, external, newTab, badge }) => {
+          ({
+            title,
+            href,
+            isActive,
+            disabled,
+            external,
+            newTab,
+            badge,
+            badgeVariant,
+          }) => {
             if (disabled) {
               return (
                 <button
@@ -153,7 +188,12 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                 >
                   <span>{title}</span>
                   {badge && (
-                    <span className='-mt-2.5 ml-1 inline-flex shrink-0 items-center rounded-full border border-amber-500/25 bg-amber-500/12 px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300'>
+                    <span
+                      className={cn(
+                        '-mt-2.5 ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap',
+                        NAV_BADGE_VARIANT_CLASSES[badgeVariant ?? 'amber']
+                      )}
+                    >
                       {badge}
                     </span>
                   )}
@@ -170,7 +210,9 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                   className={`hover:text-primary inline-flex shrink-0 items-center text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
                 >
                   {title}
-                  {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
+                  {badge && (
+                    <NavLinkBadge variant={badgeVariant}>{badge}</NavLinkBadge>
+                  )}
                 </a>
               )
             }
@@ -181,7 +223,9 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
                 className={`hover:text-primary inline-flex shrink-0 items-center text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
               >
                 {title}
-                {badge && <NavLinkBadge>{badge}</NavLinkBadge>}
+                {badge && (
+                  <NavLinkBadge variant={badgeVariant}>{badge}</NavLinkBadge>
+                )}
               </Link>
             )
           }

@@ -68,6 +68,17 @@ func SetRelayRouter(router *gin.Engine) {
 	{
 		playgroundRouter.POST("/chat/completions", controller.Playground)
 	}
+	pelicanRunRouter := router.Group("/api/pelican")
+	pelicanRunRouter.Use(middleware.RouteTag("relay"))
+	pelicanRunRouter.Use(middleware.SystemPerformanceCheck())
+	pelicanRunRouter.Use(middleware.AccessTokenAudit())
+	pelicanRunRouter.Use(middleware.DisableCache())
+	pelicanRunRouter.Use(middleware.HeaderNavModuleEnabled("pelican"))
+	pelicanRunRouter.Use(middleware.UserAuth())
+	pelicanRunRouter.Use(middleware.UserCriticalRateLimit("pelican-test"))
+	{
+		pelicanRunRouter.POST("/run", controller.PreparePelicanRequest, middleware.Distribute(), controller.RunPelicanTest)
+	}
 	relayV1Router := router.Group("/v1")
 	relayV1Router.Use(middleware.RouteTag("relay"))
 	relayV1Router.Use(middleware.SystemPerformanceCheck())

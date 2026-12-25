@@ -19,6 +19,18 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  'Pelican Classic',
+  'Pelican Racing',
+  'Focus on wheel rotation, pedal linkage, wing motion, and road movement.',
+  'Builds on the classic edition with a high-speed riding scene.',
+  'The upstream model returned an error. Previous result was kept.',
+  'The test was canceled. Previous result was kept.',
+  'The stream ended with an error. Previous result was kept.',
+  'The generated response exceeded the size limit. Previous result was kept.',
+  'The model output was truncated before finishing. Previous result was kept.',
+  'The model returned empty content. Previous result was kept.',
+  'No complete HTML or SVG animation was found in the output. Previous result was kept.',
+  'Failed to save the new result. Previous result was kept.',
   'Generic / Gemini',
   'GPT',
   'Cache reads',

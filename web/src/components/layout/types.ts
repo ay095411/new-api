@@ -19,12 +19,15 @@ For commercial licensing, please contact support@quantumnous.com
 import type { LinkProps } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 
+export type NavBadgeVariant = 'amber' | 'emerald'
+
 /**
  * Base navigation item type
  */
 type BaseNavItem = {
   title: string
   badge?: string
+  badgeVariant?: NavBadgeVariant
   icon?: React.ElementType
   activeUrls?: (LinkProps['to'] | (string & {}))[]
   configUrls?: (LinkProps['to'] | (string & {}))[]
@@ -105,6 +108,7 @@ export type TopNavLink = {
   /** Render as a new-tab anchor even though `href` is an in-app route. */
   newTab?: boolean
   badge?: string
+  badgeVariant?: NavBadgeVariant
 }
 
 /**

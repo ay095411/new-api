@@ -47,8 +47,12 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 
+import { cn } from '@/lib/utils'
+
+import { NAV_BADGE_VARIANT_CLASSES } from '../constants'
 import { checkIsActive } from '../lib/url-utils'
 import type {
+  NavBadgeVariant,
   NavCollapsible,
   NavChatPresets,
   NavLink,
@@ -113,8 +117,23 @@ export function NavGroup({ title, items }: NavGroupProps) {
 /**
  * Navigation badge component
  */
-function NavBadge({ children }: { children: ReactNode }) {
-  return <Badge className='shrink-0 px-1 py-0 text-xs'>{children}</Badge>
+function NavBadge({
+  children,
+  variant,
+}: {
+  children: ReactNode
+  variant?: NavBadgeVariant
+}) {
+  return (
+    <Badge
+      className={cn(
+        'shrink-0 px-1 py-0 text-xs',
+        variant && `border ${NAV_BADGE_VARIANT_CLASSES[variant]}`
+      )}
+    >
+      {children}
+    </Badge>
+  )
 }
 
 /**
@@ -139,7 +158,9 @@ function SidebarMenuLink({ item, href }: { item: NavLink; href: string }) {
       >
         {item.icon && <item.icon className='shrink-0' />}
         <span className='min-w-0 flex-1 truncate'>{item.title}</span>
-        {item.badge && <NavBadge>{item.badge}</NavBadge>}
+        {item.badge && (
+          <NavBadge variant={item.badgeVariant}>{item.badge}</NavBadge>
+        )}
       </SidebarMenuButton>
     </SidebarMenuItem>
   )

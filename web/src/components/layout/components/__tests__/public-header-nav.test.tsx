@@ -54,6 +54,7 @@ function buildRouter(initialPath: string, showNotifications = false) {
     createRoute({ getParentRoute: () => rootRoute, path: '/pricing/$modelId' }),
     createRoute({ getParentRoute: () => rootRoute, path: '/keys' }),
     createRoute({ getParentRoute: () => rootRoute, path: '/canvas' }),
+    createRoute({ getParentRoute: () => rootRoute, path: '/pelican' }),
   ])
 
   return createRouter({
@@ -62,7 +63,14 @@ function buildRouter(initialPath: string, showNotifications = false) {
   })
 }
 
-async function renderHeaderAt(path: string, canvasLink = '') {
+async function renderHeaderAt(
+  path: string,
+  canvasLink = '',
+  pelican: boolean | { enabled: boolean; requireAuth: boolean } = {
+    enabled: true,
+    requireAuth: false,
+  }
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -73,6 +81,7 @@ async function renderHeaderAt(path: string, canvasLink = '') {
       home: true,
       console: true,
       pricing: { enabled: true, requireAuth: false },
+      pelican,
       rankings: false,
       docs: false,
       about: false,
@@ -229,6 +238,12 @@ test('shows the infinite canvas entry next to Model Square once its address is c
   })
 
   expect(modelSquareTab.nextElementSibling).toBe(canvasTab)
+  const pelicanTab = within(navTabs).getByRole('link', {
+    name: /Pelican test/i,
+  })
+  expect(canvasTab.nextElementSibling).toBe(pelicanTab)
+  expect(pelicanTab).toHaveAttribute('href', '/pelican')
+  expect(within(pelicanTab).getByText('New')).toHaveClass('bg-emerald-500/12')
   expect(canvasTab).toHaveAttribute('href', '/canvas')
   // The hand-off page leaves the SPA immediately, so it opens in its own tab.
   expect(canvasTab).toHaveAttribute('target', '_blank')
@@ -245,5 +260,24 @@ test('hides the infinite canvas entry while its address is not configured', asyn
   const navTabs = screen.getByTestId('nav-tabs')
   expect(
     within(navTabs).queryByRole('link', { name: /Infinite canvas/i })
+  ).toBeNull()
+  const modelSquareTab = within(navTabs).getByRole('link', {
+    name: 'Model Square',
+  })
+  const pelicanTab = within(navTabs).getByRole('link', {
+    name: /Pelican test/i,
+  })
+  expect(modelSquareTab.nextElementSibling).toBe(pelicanTab)
+})
+
+test('hides the pelican test entry when disabled in HeaderNavModules', async () => {
+  await renderHeaderAt('/', 'https://canvas.example.com', {
+    enabled: false,
+    requireAuth: false,
+  })
+
+  const navTabs = screen.getByTestId('nav-tabs')
+  expect(
+    within(navTabs).queryByRole('link', { name: /Pelican test/i })
   ).toBeNull()
 })
