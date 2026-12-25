@@ -126,9 +126,10 @@ function NavBadge({
 }) {
   return (
     <Badge
+      variant={variant ? 'outline' : 'default'}
       className={cn(
-        'shrink-0 px-1 py-0 text-xs',
-        variant && `border ${NAV_BADGE_VARIANT_CLASSES[variant]}`
+        'h-4 shrink-0 px-1.5 py-0 text-[10px] leading-none',
+        variant && NAV_BADGE_VARIANT_CLASSES[variant]
       )}
     >
       {children}

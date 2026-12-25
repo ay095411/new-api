@@ -352,13 +352,16 @@ export function PublicHeader(props: PublicHeaderProps) {
                           : t(link.title)
                       }
                       onClick={(event) => event.preventDefault()}
-                      className='text-muted-foreground/80 relative inline-flex shrink-0 cursor-default items-center rounded-full px-3 py-1.5 text-sm font-medium select-none'
+                      className={cn(
+                        'text-muted-foreground/80 relative inline-flex h-8 shrink-0 cursor-default items-center rounded-full px-3 text-sm font-medium whitespace-nowrap select-none',
+                        link.badge && 'mr-1.5'
+                      )}
                     >
                       <span>{t(link.title)}</span>
                       {link.badge && (
                         <span
                           className={cn(
-                            '-mt-2.5 ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap',
+                            'pointer-events-none absolute -top-1.5 -right-1 z-10 inline-flex h-3.5 shrink-0 items-center justify-center rounded-full border px-1 text-[9px] leading-none font-medium whitespace-nowrap shadow-[0_1px_2px_rgba(0,0,0,0.06)]',
                             NAV_BADGE_VARIANT_CLASSES[
                               link.badgeVariant ?? 'amber'
                             ]
@@ -372,7 +375,8 @@ export function PublicHeader(props: PublicHeaderProps) {
                 }
                 const isActive = !link.external && isActivePath(link.href)
                 const tabClassName = cn(
-                  'relative min-w-0 truncate rounded-full px-3 py-1.5 text-sm font-medium transition-colors duration-200',
+                  'relative inline-flex h-8 min-w-0 shrink-0 items-center rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors duration-200',
+                  link.badge && 'mr-1.5',
                   isActive
                     ? 'text-foreground'
                     : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
@@ -391,11 +395,13 @@ export function PublicHeader(props: PublicHeaderProps) {
                       onClick={(event) => handleNavLinkClick(event, link)}
                       className={tabClassName}
                     >
-                      {t(link.title)}
+                      <span className='truncate leading-none'>
+                        {t(link.title)}
+                      </span>
                       {link.badge && (
                         <span
                           className={cn(
-                            'ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] align-middle text-[9.5px] leading-none font-medium whitespace-nowrap',
+                            'pointer-events-none absolute -top-1.5 -right-1 z-10 inline-flex h-3.5 shrink-0 items-center justify-center rounded-full border px-1 text-[9px] leading-none font-medium whitespace-nowrap shadow-[0_1px_2px_rgba(0,0,0,0.06)]',
                             NAV_BADGE_VARIANT_CLASSES[
                               link.badgeVariant ?? 'amber'
                             ]
@@ -419,11 +425,13 @@ export function PublicHeader(props: PublicHeaderProps) {
                     onClick={(event) => handleNavLinkClick(event, link)}
                     className={tabClassName}
                   >
-                    {t(link.title)}
+                    <span className='truncate leading-none'>
+                      {t(link.title)}
+                    </span>
                     {link.badge && (
                       <span
                         className={cn(
-                          'ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] align-middle text-[9.5px] leading-none font-medium whitespace-nowrap',
+                          'pointer-events-none absolute -top-1.5 -right-1 z-10 inline-flex h-3.5 shrink-0 items-center justify-center rounded-full border px-1 text-[9px] leading-none font-medium whitespace-nowrap shadow-[0_1px_2px_rgba(0,0,0,0.06)]',
                           NAV_BADGE_VARIANT_CLASSES[
                             link.badgeVariant ?? 'amber'
                           ]

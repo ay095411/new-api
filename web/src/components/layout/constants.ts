@@ -66,7 +66,7 @@ export const MOBILE_DRAWER_CONFIG = {
 
 export const NAV_BADGE_VARIANT_CLASSES = {
   amber:
-    'border-amber-500/25 bg-amber-500/12 text-amber-700 dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-300',
+    'border-amber-300/80 bg-amber-50 text-amber-700 dark:border-amber-400/35 dark:bg-amber-950/90 dark:text-amber-300',
   emerald:
-    'border-emerald-500/25 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-400/15 dark:text-emerald-300',
+    'border-emerald-300/80 bg-emerald-50 text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-950/90 dark:text-emerald-300',
 } as const

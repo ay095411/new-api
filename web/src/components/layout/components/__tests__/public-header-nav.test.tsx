@@ -243,7 +243,7 @@ test('shows the infinite canvas entry next to Model Square once its address is c
   })
   expect(canvasTab.nextElementSibling).toBe(pelicanTab)
   expect(pelicanTab).toHaveAttribute('href', '/pelican')
-  expect(within(pelicanTab).getByText('New')).toHaveClass('bg-emerald-500/12')
+  expect(within(pelicanTab).getByText('New')).toHaveClass('bg-emerald-50')
   expect(canvasTab).toHaveAttribute('href', '/canvas')
   // The hand-off page leaves the SPA immediately, so it opens in its own tab.
   expect(canvasTab).toHaveAttribute('target', '_blank')
