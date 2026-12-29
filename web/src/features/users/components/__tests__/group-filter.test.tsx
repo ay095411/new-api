@@ -24,7 +24,7 @@ import {
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -57,6 +57,9 @@ async function renderUsers(initialEntry = '/users/') {
     if (url === '/api/group/') {
       return { data: { success: true, data: ['default', 'premium'] } }
     }
+    const params = new URL(url, 'http://localhost').searchParams
+    const invitees = params.get('inviter_id') === '2'
+    const secondPage = params.get('p') === '2'
     return {
       data: {
         success: true,
@@ -64,7 +67,11 @@ async function renderUsers(initialEntry = '/users/') {
           items: [
             {
               id: 2,
-              username: 'premium-user',
+              username: invitees ? 'invited-user' : 'premium-user',
+              inviter_id: 42,
+              inviter_username: 'mentor',
+              invitee_count: 11,
+              DeletedAt: invitees && secondPage ? '2026-01-01' : null,
               display_name: '',
               role: 1,
               status: 1,
@@ -74,7 +81,7 @@ async function renderUsers(initialEntry = '/users/') {
               group: 'premium',
             },
           ],
-          total: 1,
+          total: invitees ? 11 : 1,
         },
       },
     }
@@ -151,4 +158,70 @@ it('restores the user group filter from the page URL on load', async () => {
   expect(get).toHaveBeenCalledWith(premiumSearchUrl)
   expect(get).not.toHaveBeenCalledWith('/api/user/', expect.anything())
   expect(getGroupFilterTrigger()).toHaveTextContent('premium')
+})
+
+it('restores a numeric inviter from the URL and clears it on reset', async () => {
+  const { get, router } = await renderUsers('/users/?inviter=42')
+  const input = screen.getByRole('textbox', { name: 'Inviter ID or username' })
+  expect(input).toHaveValue('42')
+  expect(get.mock.lastCall?.[0]).toContain('inviter=42')
+  await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(router.state.location.search).not.toHaveProperty('inviter')
+  expect(get.mock.lastCall?.[0]).toBe('/api/user/')
+})
+
+it('combines an inviter search with the group, then locates an exact user even outside both filters', async () => {
+  const user = userEvent.setup()
+  const { get, router } = await renderUsers('/users/?group=%5B%22premium%22%5D')
+  await user.type(
+    screen.getByRole('textbox', { name: 'Inviter ID or username' }),
+    'mentor'
+  )
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ inviter: 'mentor' })
+  )
+  expect(get.mock.lastCall?.[0]).toContain('inviter=mentor')
+  expect(get.mock.lastCall?.[0]).toContain('group=premium')
+  await user.click(screen.getByRole('link', { name: /mentor.*#42/ }))
+  await waitFor(() => expect(get.mock.lastCall?.[0]).toContain('user_id=42'))
+  expect(get.mock.lastCall?.[0]).not.toMatch(/inviter=|group=premium/)
+  await user.click(screen.getByRole('button', { name: 'Reset' }))
+  await waitFor(() => expect(get.mock.lastCall?.[0]).toBe('/api/user/'))
+})
+
+it('opens a paginated list of direct invitees and marks deleted accounts without changing the main list', async () => {
+  const user = userEvent.setup()
+  const { get, router } = await renderUsers()
+  await user.click(screen.getByRole('button', { name: 'Invited Users: 11' }))
+  const drawer = within(
+    await screen.findByRole('dialog', { name: 'Invited Users' })
+  )
+  expect(await drawer.findByText('invited-user')).toBeInTheDocument()
+  expect(get.mock.lastCall?.[0]).toContain('inviter_id=2')
+  await user.click(drawer.getByRole('button', { name: 'Go to next page' }))
+  expect(await drawer.findByText('Deleted')).toBeInTheDocument()
+  expect(get.mock.lastCall?.[0]).toContain('p=2')
+  await user.keyboard('{Escape}')
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  )
+  expect(router.state.location.search).toEqual({})
+})
+
+it('offers retry after a failed invitee query and distinguishes an empty result', async () => {
+  const { get } = await renderUsers()
+  get.mockResolvedValueOnce({ data: { success: false } })
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Invited Users: 11' })
+  )
+  const drawer = within(
+    await screen.findByRole('dialog', { name: 'Invited Users' })
+  )
+  expect(await drawer.findByText('Failed to load users')).toBeInTheDocument()
+  get.mockResolvedValueOnce({
+    data: { success: true, data: { items: [], total: 0 } },
+  })
+  await userEvent.click(drawer.getByRole('button', { name: 'Retry' }))
+  expect(await drawer.findByText('No Users Found')).toBeInTheDocument()
 })

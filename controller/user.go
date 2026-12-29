@@ -336,48 +336,45 @@ func Register(c *gin.Context) {
 }
 
 func GetAllUsers(c *gin.Context) {
-	pageInfo := common.GetPageQuery(c)
-	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
-	users, total, err := model.GetAllUsers(pageInfo, sortOptions)
-	if err != nil {
-		common.ApiError(c, err)
-		return
-	}
-
-	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(users)
-
-	common.ApiSuccess(c, pageInfo)
-	return
+	listUsers(c, model.UserListFilter{})
 }
 
 func SearchUsers(c *gin.Context) {
-	keyword := c.Query("keyword")
-	group := c.Query("group")
-	var role *int
-	if roleStr := c.Query("role"); roleStr != "" {
-		if parsed, err := strconv.Atoi(roleStr); err == nil {
-			role = &parsed
+	filter := model.UserListFilter{
+		Keyword: c.Query("keyword"),
+		Group:   c.Query("group"),
+		Inviter: c.Query("inviter"),
+	}
+	for key, target := range map[string]*int{"user_id": &filter.UserID, "inviter_id": &filter.InviterID} {
+		if value, ok := c.GetQuery(key); ok {
+			id, err := strconv.Atoi(value)
+			if err != nil || id <= 0 {
+				common.ApiErrorT(c, "Invalid parameters")
+				return
+			}
+			*target = id
 		}
 	}
-	var status *int
-	if statusStr := c.Query("status"); statusStr != "" {
-		if parsed, err := strconv.Atoi(statusStr); err == nil {
-			status = &parsed
-		}
+	if role, err := strconv.Atoi(c.Query("role")); err == nil {
+		filter.Role = &role
 	}
+	if status, err := strconv.Atoi(c.Query("status")); err == nil {
+		filter.Status = &status
+	}
+	listUsers(c, filter)
+}
+
+func listUsers(c *gin.Context, filter model.UserListFilter) {
 	pageInfo := common.GetPageQuery(c)
 	sortOptions := model.NewUserSortOptions(c.Query("sort_by"), c.Query("sort_order"))
-	users, total, err := model.SearchUsers(keyword, group, role, status, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), sortOptions)
+	users, total, err := model.ListUsers(filter, pageInfo, sortOptions)
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-
 	pageInfo.SetTotal(int(total))
 	pageInfo.SetItems(users)
 	common.ApiSuccess(c, pageInfo)
-	return
 }
 
 func canManageTargetRole(myRole int, targetRole int) bool {

@@ -27,7 +27,10 @@ import {
   DISABLED_ROW_MOBILE,
   DataTablePage,
   useDataTable,
+  useDebouncedColumnFilter,
 } from '@/components/data-table'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useMediaQuery } from '@/hooks'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
 import {
@@ -44,6 +47,7 @@ import {
 } from '../constants'
 import type { User, UserSortBy } from '../types'
 import { DataTableBulkActions } from './data-table-bulk-actions'
+import { UserInviteesDrawer } from './user-invitees-drawer'
 import { useUsersColumns } from './users-columns'
 import { useUsers } from './users-provider'
 
@@ -63,8 +67,16 @@ function isDisabledUserRow(user: User) {
 }
 
 export function UsersTable() {
+  // Following an inviter link starts a new search, including local drafts and selection.
+  const userId = route.useSearch().user_id
+  return <UsersList key={userId} userId={userId} />
+}
+
+function UsersList(props: { userId?: number }) {
   const { t } = useTranslation()
-  const columns = useUsersColumns()
+  const [inviter, setInviter] = useState<User | null>(null)
+  const columns = useUsersColumns(setInviter)
+  const navigate = route.useNavigate()
   const { refreshTrigger } = useUsers()
   const isMobile = useMediaQuery('(max-width: 640px)')
   const [sorting, setSorting] = useState<SortingState>([])
@@ -79,13 +91,14 @@ export function UsersTable() {
     ensurePageInRange,
   } = useTableUrlState({
     search: route.useSearch(),
-    navigate: route.useNavigate(),
+    navigate,
     pagination: { defaultPage: 1, defaultPageSize: isMobile ? 10 : 20 },
     globalFilter: { enabled: true, key: 'filter' },
     columnFilters: [
       { columnId: 'status', searchKey: 'status', type: 'array' },
       { columnId: 'role', searchKey: 'role', type: 'array' },
       { columnId: 'group', searchKey: 'group', type: 'array' },
+      { columnId: 'inviter', searchKey: 'inviter', type: 'string' },
     ],
   })
   const statusFilter =
@@ -100,6 +113,12 @@ export function UsersTable() {
     (columnFilters.find((filter) => filter.id === 'group')?.value as
       | string[]
       | undefined) ?? []
+  const inviterFilter = useDebouncedColumnFilter({
+    columnFilters,
+    columnId: 'inviter',
+    onColumnFiltersChange,
+  })
+  const inviterSearch = inviterFilter.value.trim()
 
   const { data: groupsData } = useQuery({
     queryKey: ['groups'],
@@ -139,11 +158,13 @@ export function UsersTable() {
       statusFilter,
       roleFilter,
       groupFilter,
+      inviterSearch,
+      props.userId,
       sortParams,
       refreshTrigger,
     ],
     queryFn: async () => {
-      const hasFilter = globalFilter?.trim()
+      const hasFilter = globalFilter?.trim() || inviterSearch || props.userId
       const hasColumnFilter =
         statusFilter.length > 0 ||
         roleFilter.length > 0 ||
@@ -159,6 +180,8 @@ export function UsersTable() {
           ? await searchUsers({
               ...params,
               keyword: globalFilter,
+              user_id: props.userId,
+              inviter: inviterSearch,
               status: statusFilter[0] ?? '',
               role: roleFilter[0] ?? '',
               group: groupFilter[0] ?? '',
@@ -215,49 +238,93 @@ export function UsersTable() {
   })
 
   return (
-    <DataTablePage
-      table={table}
-      columns={columns}
-      isLoading={isLoading}
-      isFetching={isFetching}
-      emptyTitle={t('No Users Found')}
-      emptyDescription={t(
-        'No users available. Try adjusting your search or filters.'
+    <>
+      <DataTablePage
+        table={table}
+        columns={columns}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        emptyTitle={t('No Users Found')}
+        emptyDescription={t(
+          'No users available. Try adjusting your search or filters.'
+        )}
+        skeletonKeyPrefix='users-skeleton'
+        applyHeaderSize
+        toolbarProps={{
+          searchPlaceholder: t('Filter by username, name or email...'),
+          searchDebounceMs: 500,
+          additionalSearch: (
+            <>
+              {props.userId && (
+                <Button
+                  variant='outline'
+                  aria-label={`${t('Clear filters')}: ${t('ID')} #${props.userId}`}
+                  onClick={() =>
+                    void navigate({
+                      search: (prev) => ({
+                        ...prev,
+                        user_id: undefined,
+                        page: undefined,
+                      }),
+                    })
+                  }
+                >
+                  {t('ID')} #{props.userId} ×
+                </Button>
+              )}
+              <Input
+                className='w-full sm:w-52'
+                placeholder={t('Inviter ID or username')}
+                aria-label={t('Inviter ID or username')}
+                value={inviterFilter.inputValue}
+                onChange={inviterFilter.onChange}
+                onCompositionStart={inviterFilter.onCompositionStart}
+                onCompositionEnd={inviterFilter.onCompositionEnd}
+              />
+            </>
+          ),
+          hasAdditionalFilters: Boolean(props.userId),
+          onReset: () => {
+            inviterFilter.resetInput()
+            void navigate({ search: { pageSize: pagination.pageSize } })
+          },
+          filters: [
+            {
+              columnId: 'status',
+              title: t('Status'),
+              options: getUserStatusOptions(t),
+              singleSelect: true,
+            },
+            {
+              columnId: 'role',
+              title: t('Role'),
+              options: getUserRoleOptions(t),
+              singleSelect: true,
+            },
+            {
+              columnId: 'group',
+              title: t('User Group'),
+              options: (groupsData?.data ?? []).map((group) => ({
+                label: group,
+                value: group,
+              })),
+              singleSelect: true,
+            },
+          ],
+        }}
+        getRowClassName={(row, { isMobile }) => {
+          if (!isDisabledUserRow(row.original)) return undefined
+          return isMobile ? DISABLED_ROW_MOBILE : DISABLED_ROW_DESKTOP
+        }}
+        bulkActions={<DataTableBulkActions table={table} />}
+      />
+      {inviter && (
+        <UserInviteesDrawer
+          inviter={inviter}
+          columns={columns}
+          onClose={() => setInviter(null)}
+        />
       )}
-      skeletonKeyPrefix='users-skeleton'
-      applyHeaderSize
-      toolbarProps={{
-        searchPlaceholder: t('Filter by username, name or email...'),
-        searchDebounceMs: 500,
-        filters: [
-          {
-            columnId: 'status',
-            title: t('Status'),
-            options: getUserStatusOptions(t),
-            singleSelect: true,
-          },
-          {
-            columnId: 'role',
-            title: t('Role'),
-            options: getUserRoleOptions(t),
-            singleSelect: true,
-          },
-          {
-            columnId: 'group',
-            title: t('User Group'),
-            options: (groupsData?.data ?? []).map((group) => ({
-              label: group,
-              value: group,
-            })),
-            singleSelect: true,
-          },
-        ],
-      }}
-      getRowClassName={(row, { isMobile }) => {
-        if (!isDisabledUserRow(row.original)) return undefined
-        return isMobile ? DISABLED_ROW_MOBILE : DISABLED_ROW_DESKTOP
-      }}
-      bulkActions={<DataTableBulkActions table={table} />}
-    />
+    </>
   )
 }

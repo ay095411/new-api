@@ -16,7 +16,9 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { Link } from '@tanstack/react-router'
 import type { ColumnDef } from '@tanstack/react-table'
+import { ChevronRight } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -26,14 +28,16 @@ import { GroupBadge } from '@/components/group-badge'
 import { LongText } from '@/components/long-text'
 import { StatusBadge } from '@/components/status-badge'
 import { TableId } from '@/components/table-id'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
+import { toIntlLocale } from '@/i18n/languages'
 import { getCurrencyDisplay } from '@/lib/currency'
-import { formatQuota } from '@/lib/format'
+import { formatNumber, formatQuota } from '@/lib/format'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
 import {
@@ -46,8 +50,11 @@ import type { User } from '../types'
 import { DataTableRowActions } from './data-table-row-actions'
 import { UserQuotaCell } from './user-quota-cell'
 
-export function useUsersColumns(): ColumnDef<User>[] {
-  const { t } = useTranslation()
+export function useUsersColumns(
+  onShowInvitees: (user: User) => void
+): ColumnDef<User>[] {
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const currencyConfig = useSystemConfigStore((state) => state.config.currency)
   const { meta: currency } = getCurrencyDisplay()
   const quotaUnit = currency.kind === 'tokens' ? t('Tokens') : currency.symbol
@@ -195,6 +202,77 @@ export function useUsersColumns(): ColumnDef<User>[] {
         meta: { mobileOrder: 40 },
       },
       {
+        id: 'inviter',
+        header: t('Inviter'),
+        cell: ({ row }) => {
+          const { inviter_id: id, inviter_username: name } = row.original
+          if (!id) return <span className='text-muted-foreground'>—</span>
+          if (!name) return <span className='text-muted-foreground'>#{id}</span>
+          return (
+            <Link
+              to='/users'
+              search={{ user_id: id }}
+              title={name}
+              className='text-primary inline-flex max-w-full items-center gap-1.5 rounded-sm hover:underline focus-visible:ring-2 sm:max-w-44'
+            >
+              <span className='truncate'>{name}</span>
+              <span className='text-muted-foreground shrink-0 text-xs tabular-nums'>
+                #{id}
+              </span>
+            </Link>
+          )
+        },
+        enableSorting: false,
+        size: 190,
+        meta: { mobileOrder: 50 },
+      },
+      {
+        accessorKey: 'invitee_count',
+        header: t('Invited'),
+        cell: ({ row }) => {
+          const count = row.original.invitee_count
+          if (count == null) {
+            return <span className='text-muted-foreground'>—</span>
+          }
+          const formatted = formatNumber(count, locale)
+          if (count === 0) {
+            return <span className='text-muted-foreground'>{formatted}</span>
+          }
+          return (
+            <Button
+              variant='link'
+              className='gap-0.5 px-0 tabular-nums'
+              aria-label={`${t('Invited Users')}: ${formatted}`}
+              aria-haspopup='dialog'
+              onClick={() => onShowInvitees(row.original)}
+            >
+              {formatted}
+              <ChevronRight
+                aria-hidden='true'
+                className='size-3.5 rtl:rotate-180'
+              />
+            </Button>
+          )
+        },
+        enableSorting: false,
+        size: 100,
+        meta: { mobileOrder: 60 },
+      },
+      {
+        accessorKey: 'aff_history_quota',
+        header: t('Invitation earnings'),
+        cell: ({ row }) => (
+          <span className='tabular-nums'>
+            {row.original.aff_history_quota == null
+              ? '—'
+              : formatQuota(row.original.aff_history_quota)}
+          </span>
+        ),
+        enableSorting: false,
+        size: 152,
+        meta: { mobileOrder: 70 },
+      },
+      {
         accessorKey: 'group',
         header: t('User Group'),
         cell: ({ row }) => {
@@ -236,45 +314,6 @@ export function useUsersColumns(): ColumnDef<User>[] {
         meta: { mobileOrder: 20 },
       },
       {
-        id: 'invite_info',
-        header: t('Invite Info'),
-        cell: ({ row }) => {
-          const user = row.original
-          const affCount = user.aff_count || 0
-          const affHistoryQuota = user.aff_history_quota || 0
-          const inviterId = user.inviter_id || 0
-
-          if (affCount === 0 && affHistoryQuota === 0 && inviterId === 0) {
-            return <span className='text-muted-foreground text-sm'>—</span>
-          }
-
-          return (
-            <div
-              data-table-text='secondary'
-              className='min-w-0 space-y-1 text-xs font-normal'
-            >
-              {(affCount > 0 || affHistoryQuota !== 0) && (
-                <LongText>
-                  {t('Invited {{count}} users', { count: affCount })} ·{' '}
-                  {t('Earnings')}:{' '}
-                  <span className='tabular-nums'>
-                    {formatQuota(affHistoryQuota)}
-                  </span>
-                </LongText>
-              )}
-              {inviterId > 0 && (
-                <LongText className='text-muted-foreground'>
-                  {t('Inviter ID: {{id}}', { id: inviterId })}
-                </LongText>
-              )}
-            </div>
-          )
-        },
-        size: 240,
-        enableSorting: false,
-        meta: { mobileHidden: true },
-      },
-      {
         accessorKey: 'created_at',
         header: t('Time'),
         cell: ({ row }) => (
@@ -298,6 +337,6 @@ export function useUsersColumns(): ColumnDef<User>[] {
     ],
     // formatQuota reads the currency configuration from the store.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, quotaUnit, currencyConfig]
+    [t, quotaUnit, currencyConfig, locale, onShowInvitees]
   )
 }

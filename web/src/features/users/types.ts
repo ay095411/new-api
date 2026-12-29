@@ -51,6 +51,8 @@ export const userSchema = z.object({
   aff_quota: z.number().optional(),
   aff_history_quota: z.number().optional(),
   inviter_id: z.number().optional(),
+  inviter_username: z.string().optional(),
+  invitee_count: z.number().optional(),
   linux_do_id: z.string().optional(),
   status: userStatusSchema,
   role: userRoleSchema,
@@ -108,6 +110,9 @@ export interface GetUsersResponse {
 
 export interface SearchUsersParams {
   keyword?: string
+  user_id?: number
+  inviter?: string
+  inviter_id?: number
   group?: string
   role?: string
   status?: string

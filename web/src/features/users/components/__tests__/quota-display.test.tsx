@@ -66,7 +66,7 @@ await i18n.init({
 })
 
 function QuotaTable(props: { remaining: number; used: number }) {
-  const columns = useUsersColumns().filter((column) =>
+  const columns = useUsersColumns(vi.fn()).filter((column) =>
     ['quota', 'used_quota'].includes(
       column.id ?? ('accessorKey' in column ? String(column.accessorKey) : '')
     )
@@ -254,7 +254,7 @@ function UsersPage() {
   )
 }
 
-async function renderUsersList(emptyInvitation = false) {
+async function renderUsersList(emptyInvitation = false, inviteeCount = 2) {
   useAuthStore.getState().auth.setUser({ id: 1, username: 'admin', role: 100 })
   const usersResponse = {
     data: {
@@ -273,9 +273,11 @@ async function renderUsersList(emptyInvitation = false) {
             created_at: Math.floor(Date.now() / 1000) - 86400,
             last_login_at: Math.floor(Date.now() / 1000) - 20,
             group: 'default',
-            aff_count: emptyInvitation ? 0 : 2,
+            aff_count: 0,
+            invitee_count: emptyInvitation ? 0 : inviteeCount,
             aff_history_quota: emptyInvitation ? 0 : 500000,
             inviter_id: emptyInvitation ? 0 : 42,
+            inviter_username: emptyInvitation ? '' : 'mentor',
           },
         ],
         total: 1,
@@ -316,7 +318,7 @@ async function renderUsersList(emptyInvitation = false) {
   return get
 }
 
-it('sends balance sorting to the server and keeps invitation details on two lines', async () => {
+it('keeps server-side balance sorting and displays relationships separately from reward totals', async () => {
   const get = await renderUsersList()
   expect(
     screen.getByRole('columnheader', { name: 'User Group' })
@@ -333,11 +335,44 @@ it('sends balance sorting to the server and keeps invitation details on two line
   expect(
     screen.queryByRole('button', { name: 'Total Used' })
   ).not.toBeInTheDocument()
-  expect(screen.getByText('Inviter ID: 42')).toBeInTheDocument()
-  expect(screen.getByText(/Invited 2 users · Earnings:/)).toBeInTheDocument()
+  for (const name of ['Inviter', 'Invited', 'Invitation earnings']) {
+    expect(screen.getByRole('columnheader', { name })).toBeInTheDocument()
+  }
+  expect(screen.getByRole('link', { name: /mentor.*#42/ })).toBeInTheDocument()
+  expect(
+    screen.getByRole('button', { name: /Invited Users: 2/ })
+  ).toBeInTheDocument()
+  expect(screen.getByText('$1')).toBeInTheDocument()
 })
 
-it('shows balance above usage on mobile cards in Chinese', async () => {
+it('updates direct invite counts when the interface language changes and tolerates invalid locales', async () => {
+  await renderUsersList(false, 12345)
+  try {
+    for (const [language, formatted] of [
+      ['zhCN', '12,345'],
+      ['fr', '12\u202f345'],
+      ['zhTW', '12,345'],
+      ['ru', '12\u00a0345'],
+      ['ja', '12,345'],
+      ['vi', '12.345'],
+      ['en', '12,345'],
+      ['invalid_locale', new Intl.NumberFormat().format(12345)],
+    ]) {
+      await act(async () => {
+        await i18n.changeLanguage(language)
+      })
+      expect(
+        screen.getByRole('button', { name: /^Invited Users:/ }).textContent
+      ).toBe(formatted)
+    }
+  } finally {
+    await act(async () => {
+      await i18n.changeLanguage('en')
+    })
+  }
+})
+
+it('shows inviter details and balance above usage on mobile cards in Chinese', async () => {
   const originalMatchMedia = window.matchMedia
   vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
     ...originalMatchMedia(query),
@@ -347,6 +382,12 @@ it('shows balance above usage on mobile cards in Chinese', async () => {
   await i18n.changeLanguage('zh')
   try {
     await renderUsersList()
+    expect(
+      screen.getByRole('link', { name: /mentor.*#42/ })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /受邀用户.*2/ })
+    ).toBeInTheDocument()
     expect(screen.getByText('可用余额 ($)')).toBeInTheDocument()
     expect(screen.getByText('已用')).toBeInTheDocument()
     expect(screen.getByText('0.0038')).toBeInTheDocument()
@@ -375,6 +416,10 @@ it('combines creation and last login into one column with full dates visible dir
     name: /long-user-name-for-table-layout/,
   })
   expect(within(row).getByText('—')).toBeInTheDocument()
+  expect(within(row).getByText('0')).toBeInTheDocument()
+  expect(
+    within(row).queryByRole('button', { name: /Invited Users/ })
+  ).not.toBeInTheDocument()
   const times = within(row).getAllByRole('time')
   expect(times).toHaveLength(2)
   expect(times[0]).toHaveTextContent(

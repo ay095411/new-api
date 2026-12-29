@@ -81,6 +81,89 @@ func setupManageUserTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func TestAdminUserInvitationList(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	users := []model.User{
+		{Id: 1, Username: "alice", AffCode: "a", AffCount: 1, AffQuota: 80, AffHistoryQuota: 120},
+		{Id: 2, Username: "bob", AffCode: "b", InviterId: 1, Group: "premium"},
+		{Id: 3, Username: "carol", AffCode: "c", InviterId: 1},
+		{Id: 4, Username: "member1", AffCode: "d", InviterId: 2},
+		{Id: 5, Username: "orphan", AffCode: "e", InviterId: 99},
+	}
+	require.NoError(t, db.Create(&users).Error)
+	require.NoError(t, db.Delete(&users[2]).Error)
+
+	type row struct {
+		model.User
+		InviterUsername string `json:"inviter_username"`
+		InviteeCount    int64  `json:"invitee_count"`
+	}
+	for _, tc := range []struct {
+		query string
+		total int
+		ids   []int
+	}{
+		{"", 5, []int{5, 4, 3, 2, 1}},
+		{"user_id=1", 1, []int{1}},
+		{"inviter=lic&group=premium", 1, []int{2}},
+		{"inviter=1", 2, []int{3, 2}},
+		{"inviter_id=1&p=2&page_size=1", 2, []int{2}},
+		{"inviter_id=1&status=-1", 1, []int{3}},
+		{"inviter_id=2&keyword=member", 1, []int{4}},
+		{"inviter=missing", 0, []int{}},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			var response struct {
+				Success bool
+				Data    struct {
+					Items []row
+					Total int
+				}
+			}
+			handler, path := GetAllUsers, "/api/user/"
+			if tc.query != "" {
+				handler, path = SearchUsers, "/api/user/search?"+tc.query
+			}
+			modelManagementRequest(t, handler, http.MethodGet, path, nil, &response)
+			require.True(t, response.Success)
+			assert.Equal(t, tc.total, response.Data.Total)
+			require.Len(t, response.Data.Items, len(tc.ids))
+			for i, item := range response.Data.Items {
+				assert.Equal(t, tc.ids[i], item.Id)
+				switch item.Id {
+				case 1:
+					assert.EqualValues(t, 2, item.InviteeCount)
+					assert.Equal(t, 1, item.AffCount)
+					assert.Equal(t, 120, item.AffHistoryQuota)
+				case 2:
+					assert.Equal(t, "alice", item.InviterUsername)
+					assert.EqualValues(t, 1, item.InviteeCount)
+					assert.Zero(t, item.AffCount)
+				case 3:
+					assert.True(t, item.DeletedAt.Valid)
+					assert.Equal(t, "alice", item.InviterUsername)
+				case 4:
+					assert.Equal(t, "bob", item.InviterUsername)
+					assert.Zero(t, item.InviteeCount)
+				case 5:
+					assert.Equal(t, 99, item.InviterId)
+					assert.Empty(t, item.InviterUsername)
+				}
+			}
+		})
+	}
+	for _, query := range []string{"inviter_id=0", "user_id=invalid"} {
+		var response struct{ Success bool }
+		modelManagementRequest(t, SearchUsers, http.MethodGet, "/api/user/search?"+query, nil, &response)
+		assert.False(t, response.Success, query)
+	}
+	var inviter model.User
+	require.NoError(t, db.First(&inviter, 1).Error)
+	assert.Equal(t, 1, inviter.AffCount)
+	assert.Equal(t, 80, inviter.AffQuota)
+	assert.Equal(t, 120, inviter.AffHistoryQuota)
+}
+
 func performManageUserRequest(t *testing.T, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	return performVerifiedManageUserRequest(t, body, service.AuthIdentity{UserID: 9999}, "")

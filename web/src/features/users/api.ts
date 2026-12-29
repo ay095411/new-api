@@ -67,7 +67,7 @@ export async function getUsers(
 }
 
 /**
- * Search users by keyword or group
+ * Search users, with exact IDs for relationship navigation.
  */
 export async function searchUsers(
   params: SearchUsersParams
@@ -85,6 +85,11 @@ export async function searchUsers(
   const queryParams = new URLSearchParams()
   queryParams.set('keyword', keyword)
   queryParams.set('group', group)
+  if (params.user_id != null) queryParams.set('user_id', String(params.user_id))
+  if (params.inviter) queryParams.set('inviter', params.inviter)
+  if (params.inviter_id != null) {
+    queryParams.set('inviter_id', String(params.inviter_id))
+  }
   if (role) queryParams.set('role', role)
   if (status) queryParams.set('status', status)
   queryParams.set('p', String(p))

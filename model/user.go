@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -65,13 +67,6 @@ func (options UserSortOptions) Apply(query *gorm.DB) *gorm.DB {
 		})
 	}
 	return q
-}
-
-func resolveUserSortOptions(sortOptions []UserSortOptions) UserSortOptions {
-	if len(sortOptions) == 0 {
-		return NewUserSortOptions("", "")
-	}
-	return sortOptions[0]
 }
 
 // User if you add sensitive fields, don't forget to clean them in setupLogin function.
@@ -400,108 +395,132 @@ func GetMaxUserId() int {
 	return user.Id
 }
 
-func GetAllUsers(pageInfo *common.PageInfo, sortOptions ...UserSortOptions) (users []*User, total int64, err error) {
-	// Start transaction
-	tx := DB.Begin()
-	if tx.Error != nil {
-		return nil, 0, tx.Error
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			tx.Rollback()
-		}
-	}()
-
-	// Get total count within transaction
-	err = tx.Unscoped().Model(&User{}).Count(&total).Error
-	if err != nil {
-		tx.Rollback()
-		return nil, 0, err
-	}
-
-	// Get paginated users within same transaction
-	order := resolveUserSortOptions(sortOptions)
-	err = order.Apply(tx.Unscoped()).Limit(pageInfo.GetPageSize()).Offset(pageInfo.GetStartIdx()).Omit("password", "access_token").Find(&users).Error
-	if err != nil {
-		tx.Rollback()
-		return nil, 0, err
-	}
-
-	// Commit transaction
-	if err = tx.Commit().Error; err != nil {
-		return nil, 0, err
-	}
-
-	return users, total, nil
+// UserListItem is an admin-only projection. InviteeCount counts relationships,
+// independently of the reward counters on User.
+type UserListItem struct {
+	*User
+	InviterUsername string `json:"inviter_username"`
+	InviteeCount    int64  `json:"invitee_count"`
 }
 
-func SearchUsers(keyword string, group string, role *int, status *int, startIdx int, num int, sortOptions ...UserSortOptions) ([]*User, int64, error) {
-	var users []*User
-	var total int64
-	var err error
+type UserListFilter struct {
+	Keyword   string
+	Group     string
+	Role      *int
+	Status    *int
+	UserID    int
+	InviterID int
+	Inviter   string
+}
 
-	// 开始事务
-	tx := DB.Begin()
-	if tx.Error != nil {
-		return nil, 0, tx.Error
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			tx.Rollback()
-		}
-	}()
-
-	// 构建基础查询
+func (filter UserListFilter) query(tx *gorm.DB) *gorm.DB {
 	query := tx.Unscoped().Model(&User{})
-
-	// 构建搜索条件
-	likeCondition := "username LIKE ? OR email LIKE ? OR display_name LIKE ?"
-	likeArgs := []any{"%" + keyword + "%", "%" + keyword + "%", "%" + keyword + "%"}
-
-	// 尝试将关键字转换为整数ID
-	keywordInt, err := strconv.Atoi(keyword)
-	if err == nil {
-		// 如果是数字，同时搜索ID和其他字段
-		likeCondition = "id = ? OR " + likeCondition
-		likeArgs = append([]any{keywordInt}, likeArgs...)
+	if filter.UserID > 0 {
+		query = query.Where("id = ?", filter.UserID)
 	}
-
-	query = query.Where("("+likeCondition+")", likeArgs...)
-	if group != "" {
-		query = query.Where(commonGroupCol+" = ?", group)
+	if filter.InviterID > 0 {
+		query = query.Where("inviter_id = ?", filter.InviterID)
 	}
-	if role != nil {
-		query = query.Where("role = ?", *role)
+	if keyword := strings.TrimSpace(filter.Inviter); keyword != "" {
+		if id, err := strconv.Atoi(keyword); err == nil && id > 0 {
+			query = query.Where("inviter_id = ?", id)
+		} else {
+			name := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(keyword)
+			inviters := tx.Unscoped().Model(&User{}).Select("id").
+				Where("username LIKE ? ESCAPE '!'", "%"+name+"%")
+			query = query.Where("inviter_id IN (?)", inviters)
+		}
 	}
-	if status != nil {
-		if *status == -1 {
+	if filter.Keyword != "" {
+		like := "%" + filter.Keyword + "%"
+		condition := "username LIKE ? OR email LIKE ? OR display_name LIKE ?"
+		args := []any{like, like, like}
+		if id, err := strconv.Atoi(filter.Keyword); err == nil {
+			condition = "id = ? OR " + condition
+			args = append([]any{id}, args...)
+		}
+		query = query.Where("("+condition+")", args...)
+	}
+	if filter.Group != "" {
+		query = query.Where(&User{Group: filter.Group})
+	}
+	if filter.Role != nil {
+		query = query.Where("role = ?", *filter.Role)
+	}
+	if filter.Status != nil {
+		if *filter.Status == -1 {
 			query = query.Where("deleted_at IS NOT NULL")
 		} else {
-			query = query.Where("deleted_at IS NULL").Where("status = ?", *status)
+			query = query.Where("deleted_at IS NULL AND status = ?", *filter.Status)
 		}
 	}
+	return query
+}
 
-	// 获取总数
-	err = query.Count(&total).Error
-	if err != nil {
-		tx.Rollback()
-		return nil, 0, err
+func ListUsers(filter UserListFilter, page *common.PageInfo, order UserSortOptions) ([]UserListItem, int64, error) {
+	var items []UserListItem
+	var total int64
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		query := filter.query(tx)
+		if err := query.Count(&total).Error; err != nil {
+			return err
+		}
+		var users []*User
+		if err := order.Apply(query).Limit(page.GetPageSize()).Offset(page.GetStartIdx()).
+			Omit("password", "access_token").Find(&users).Error; err != nil {
+			return err
+		}
+		var err error
+		items, err = userListWithInvitations(tx, users)
+		return err
+	})
+	return items, total, err
+}
+
+// Batch both lookups for the current page. Like the admin list and the
+// invitee drawer, include soft-deleted accounts, regardless of active filters.
+func userListWithInvitations(tx *gorm.DB, users []*User) ([]UserListItem, error) {
+	items := make([]UserListItem, len(users))
+	if len(users) == 0 {
+		return items, nil
 	}
-
-	// 获取分页数据
-	order := resolveUserSortOptions(sortOptions)
-	err = order.Apply(query.Omit("password", "access_token")).Limit(num).Offset(startIdx).Find(&users).Error
-	if err != nil {
-		tx.Rollback()
-		return nil, 0, err
+	ids := make([]int, len(users))
+	inviters := make(map[int]string)
+	for i, user := range users {
+		ids[i] = user.Id
+		if user.InviterId > 0 {
+			inviters[user.InviterId] = ""
+		}
 	}
-
-	// 提交事务
-	if err = tx.Commit().Error; err != nil {
-		return nil, 0, err
+	if len(inviters) > 0 {
+		var names []struct {
+			ID       int
+			Username string
+		}
+		if err := tx.Unscoped().Model(&User{}).Select("id", "username").
+			Where("id IN ?", slices.Collect(maps.Keys(inviters))).Find(&names).Error; err != nil {
+			return nil, err
+		}
+		for _, name := range names {
+			inviters[name.ID] = name.Username
+		}
 	}
-
-	return users, total, nil
+	var counts []struct {
+		InviterID    int
+		InviteeCount int64
+	}
+	if err := tx.Unscoped().Model(&User{}).Select("inviter_id, COUNT(*) AS invitee_count").
+		Where("inviter_id IN ?", ids).Group("inviter_id").Find(&counts).Error; err != nil {
+		return nil, err
+	}
+	byInviter := make(map[int]int64, len(counts))
+	for _, count := range counts {
+		byInviter[count.InviterID] = count.InviteeCount
+	}
+	for i, user := range users {
+		items[i] = UserListItem{User: user, InviterUsername: inviters[user.InviterId], InviteeCount: byInviter[user.Id]}
+	}
+	return items, nil
 }
 
 func GetUserById(id int, selectAll bool) (*User, error) {
