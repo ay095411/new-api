@@ -199,6 +199,18 @@ export type RequestPluginAdminStep = {
   findings?: { rule: string; category?: string; count: number }[]
 }
 
+export interface ImageLogData {
+  request: Record<string, string | number | boolean>
+  response: Record<string, string | number>
+  images: {
+    position: number
+    format: 'url' | 'b64_json'
+    preview?: string
+    revised_prompt?: string
+  }[]
+  truncated?: boolean
+}
+
 export interface LogOtherData {
   admin_info?: {
     request_policy?: PolicyEvent[]

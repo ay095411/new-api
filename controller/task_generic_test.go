@@ -87,6 +87,7 @@ func TestGetTaskDoesNotProjectArtifacts(t *testing.T) {
 	var response map[string]any
 	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
 	assert.Equal(t, task.TaskID, response["task_id"])
+	assert.NotContains(t, response, "platform")
 	assert.NotContains(t, response, "artifacts")
 	assert.NotContains(t, recorder.Body.String(), "upstream.invalid")
 }

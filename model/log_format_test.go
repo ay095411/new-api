@@ -114,7 +114,7 @@ func TestLegacyLogOtherVisibilityIsRoleSeparated(t *testing.T) {
 		formatUserLogs(logs, 10)
 
 		assert.Equal(t, 11, logs[0].Id)
-		assert.Equal(t, 77, logs[0].ChannelId)
+		assert.Equal(t, 0, logs[0].ChannelId)
 		assert.Empty(t, logs[0].ChannelName)
 		parsed, err := common.StrToMap(logs[0].Other)
 		require.NoError(t, err)
@@ -255,10 +255,11 @@ func TestFormatUserLogsStripsUpstreamIdentity(t *testing.T) {
 	})
 
 	t.Run("user", func(t *testing.T) {
-		logs := []*Log{{UpstreamRequestId: "upstream-private", Other: other}}
+		logs := []*Log{{ChannelId: 77, UpstreamRequestId: "upstream-private", Other: other}}
 
 		formatUserLogs(logs, 0)
 
+		assert.Equal(t, 0, logs[0].ChannelId)
 		assert.Empty(t, logs[0].UpstreamRequestId)
 		parsed, err := common.StrToMap(logs[0].Other)
 		require.NoError(t, err)
@@ -269,10 +270,11 @@ func TestFormatUserLogsStripsUpstreamIdentity(t *testing.T) {
 	})
 
 	t.Run("admin", func(t *testing.T) {
-		logs := []*Log{{UpstreamRequestId: "upstream-private", Other: other}}
+		logs := []*Log{{ChannelId: 77, UpstreamRequestId: "upstream-private", Other: other}}
 
 		FormatAdminLogs(logs)
 
+		assert.Equal(t, 77, logs[0].ChannelId)
 		assert.Equal(t, "upstream-private", logs[0].UpstreamRequestId)
 		parsed, err := common.StrToMap(logs[0].Other)
 		require.NoError(t, err)

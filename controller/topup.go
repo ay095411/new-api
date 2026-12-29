@@ -28,9 +28,20 @@ func GetTopUpInfo(c *gin.Context) {
 	complianceConfirmed := operation_setting.IsPaymentComplianceConfirmed()
 
 	// 获取支付方式
-	payMethods := operation_setting.PayMethods
-	if !complianceConfirmed {
-		payMethods = []map[string]string{}
+	xunhu := currentXunhu()
+	payMethods := make([]map[string]string, 0, len(operation_setting.PayMethods)+4)
+	if complianceConfirmed && (!xunhu.enabled || isEpayTopUpEnabled()) {
+		for _, method := range operation_setting.PayMethods {
+			if method["type"] != model.PaymentMethodXunhuAlipay {
+				payMethods = append(payMethods, method)
+			}
+		}
+	}
+	if xunhu.enabled {
+		payMethods = append(payMethods, map[string]string{
+			"name": "Alipay", "type": model.PaymentMethodXunhuAlipay,
+			"min_topup": strconv.FormatInt(getMinTopup(), 10),
+		})
 	}
 
 	// 如果启用了 Stripe 支付，添加到支付方法列表
@@ -99,6 +110,9 @@ func GetTopUpInfo(c *gin.Context) {
 	}
 
 	data := gin.H{
+		"enable_xunhu_topup":               xunhu.enabled,
+		"xunhu_min_topup":                  getMinTopup(),
+		"xunhu_fee_percent":                xunhu.feePercent,
 		"enable_online_topup":              isEpayTopUpEnabled(),
 		"enable_stripe_topup":              isStripeTopUpEnabled(),
 		"enable_creem_topup":               isCreemTopUpEnabled(),
@@ -122,6 +136,12 @@ func GetTopUpInfo(c *gin.Context) {
 		"amount_options":          operation_setting.GetPaymentSetting().AmountOptions,
 		"discount":                operation_setting.GetPaymentSetting().AmountDiscount,
 		"topup_link":              common.TopUpLink,
+	}
+	if xunhu.enabled {
+		data["xunhu_unit_price"] = topUpUnitPrice(c.GetString("group")).InexactFloat64()
+		if operation_setting.GetQuotaDisplayType() == operation_setting.QuotaDisplayTypeTokens {
+			data["xunhu_token_unit"] = common.QuotaPerUnit
+		}
 	}
 	common.ApiSuccess(c, data)
 }
@@ -172,6 +192,10 @@ func epayCallbackPartnerMatches(client *epay.Client, params map[string]string) b
 }
 
 func getPayMoney(amount int64, group string) float64 {
+	return getPayMoneyDecimal(amount, group).InexactFloat64()
+}
+
+func getPayMoneyDecimal(amount int64, group string) decimal.Decimal {
 	dAmount := decimal.NewFromInt(amount)
 	// 充值金额以“展示类型”为准：
 	// - USD/CNY: 前端传 amount 为金额单位；TOKENS: 前端传 tokens，需要换成 USD 金额
@@ -180,13 +204,7 @@ func getPayMoney(amount int64, group string) float64 {
 		dAmount = dAmount.Div(dQuotaPerUnit)
 	}
 
-	topupGroupRatio := common.GetTopupGroupRatio(group)
-	if topupGroupRatio == 0 {
-		topupGroupRatio = 1
-	}
-
-	dTopupGroupRatio := decimal.NewFromFloat(topupGroupRatio)
-	dPrice := decimal.NewFromFloat(operation_setting.Price)
+	dPrice := topUpUnitPrice(group)
 	// apply optional preset discount by the original request amount (if configured), default 1.0
 	discount := 1.0
 	if ds, ok := operation_setting.GetPaymentSetting().AmountDiscount[int(amount)]; ok {
@@ -196,9 +214,15 @@ func getPayMoney(amount int64, group string) float64 {
 	}
 	dDiscount := decimal.NewFromFloat(discount)
 
-	payMoney := dAmount.Mul(dPrice).Mul(dTopupGroupRatio).Mul(dDiscount)
+	return dAmount.Mul(dPrice).Mul(dDiscount)
+}
 
-	return payMoney.InexactFloat64()
+func topUpUnitPrice(group string) decimal.Decimal {
+	ratio := common.GetTopupGroupRatio(group)
+	if ratio == 0 {
+		ratio = 1
+	}
+	return decimal.NewFromFloat(operation_setting.Price).Mul(decimal.NewFromFloat(ratio))
 }
 
 func getMinTopup() int64 {
@@ -330,7 +354,7 @@ func RequestEpay(c *gin.Context) {
 		return
 	}
 
-	if !operation_setting.ContainsPayMethod(req.PaymentMethod) {
+	if req.PaymentMethod == model.PaymentMethodXunhuAlipay || !operation_setting.ContainsPayMethod(req.PaymentMethod) {
 		paymentError(c, common.NewMessage("Payment method does not exist"))
 		return
 	}

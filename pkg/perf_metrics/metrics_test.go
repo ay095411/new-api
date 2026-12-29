@@ -352,28 +352,39 @@ func TestPerformanceAggregationAndFlush(t *testing.T) {
 				assert.Equal(t, history.RecentSuccessSeries["history-hot"], persisted.RecentSuccessSeries["history-hot"])
 			})
 
-			t.Run("recent history stops at the 7 day boundary even with fewer than 24 samples", func(t *testing.T) {
-				historyStart, _ := queryWindow(now, 7*24)
+			t.Run("recent history retains older samples beyond 7 days when no newer traffic arrives", func(t *testing.T) {
+				oldTs := hour - 30*24*3600
 				for _, row := range []model.PerfMetric{
-					{ModelName: "history-boundary", Group: "a", BucketTs: historyStart, RequestCount: 1, SuccessCount: 1},
-					{ModelName: "history-boundary", Group: "a", BucketTs: historyStart - 3600, RequestCount: 1},
-					{ModelName: "history-expired", Group: "a", BucketTs: historyStart - 3600, RequestCount: 1},
+					{ModelName: "history-older", Group: "a", BucketTs: oldTs, RequestCount: 2, SuccessCount: 2},
+					{ModelName: "history-older", Group: "a", BucketTs: oldTs + 3600, RequestCount: 1, SuccessCount: 0},
 				} {
 					require.NoError(t, model.UpsertPerfMetric(&row))
 				}
-				hotExpired := &atomicBucket{}
-				hotExpired.add(Sample{Success: true})
-				hotBuckets.Store(bucketKey{model: "history-hot-expired", group: "a", bucketTs: historyStart - 3600}, hotExpired)
-				hotBoundary := &atomicBucket{}
-				hotBoundary.add(Sample{Success: true})
-				hotBuckets.Store(bucketKey{model: "history-hot-boundary", group: "a", bucketTs: historyStart}, hotBoundary)
+				hotOld := &atomicBucket{}
+				hotOld.add(Sample{Success: true})
+				hotBuckets.Store(bucketKey{model: "history-hot-older", group: "a", bucketTs: oldTs}, hotOld)
 
-				history, err := QuerySummaryAll(24, groups, "history-boundary", "history-expired", "history-hot-expired", "history-hot-boundary")
+				history, err := QuerySummaryAll(24, groups, "history-older", "history-hot-older")
 				require.NoError(t, err)
-				assert.Equal(t, []SuccessRatePoint{{Ts: historyStart, SuccessRate: 100}}, history.RecentSuccessSeries["history-boundary"])
-				assert.Equal(t, []SuccessRatePoint{{Ts: historyStart, SuccessRate: 100}}, history.RecentSuccessSeries["history-hot-boundary"])
-				assert.Empty(t, history.RecentSuccessSeries["history-expired"])
-				assert.Empty(t, history.RecentSuccessSeries["history-hot-expired"])
+				assert.Equal(t, []SuccessRatePoint{
+					{Ts: oldTs, SuccessRate: 100},
+					{Ts: oldTs + 3600, SuccessRate: 0},
+				}, history.RecentSuccessSeries["history-older"])
+				assert.Equal(t, []SuccessRatePoint{{Ts: oldTs, SuccessRate: 100}}, history.RecentSuccessSeries["history-hot-older"])
+				summaries := lo.KeyBy(history.Models, func(m ModelSummary) string { return m.ModelName })
+				assert.Equal(t, 66.67, summaries["history-older"].SuccessRate)
+
+				detail, err := Query(QueryParams{Model: "history-older", Hours: 24, AllowedGroups: groups})
+				require.NoError(t, err)
+				require.NotNil(t, detail.Summary)
+				assert.Equal(t, 66.67, detail.Summary.SuccessRate)
+				require.Len(t, detail.Series, 2)
+				assert.Equal(t, oldTs, detail.Series[0].Ts)
+				assert.Equal(t, oldTs+3600, detail.Series[1].Ts)
+
+				deniedDetail, err := Query(QueryParams{Model: "history-older", Group: "inactive", Hours: 24, AllowedGroups: groups})
+				require.NoError(t, err)
+				assert.Nil(t, deniedDetail.Summary)
 			})
 		})
 	}

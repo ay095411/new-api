@@ -29,10 +29,31 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 
-import { type TopNavLink } from '../types'
+import { NAV_BADGE_VARIANT_CLASSES } from '../constants'
+import type { NavBadgeVariant, TopNavLink } from '../types'
 
 type TopNavProps = React.HTMLAttributes<HTMLElement> & {
   links: TopNavLink[]
+}
+
+/** 角标：与侧栏、公共顶栏保持同一套琥珀色胶囊样式。 */
+function NavLinkBadge({
+  children,
+  variant = 'amber',
+}: {
+  children: React.ReactNode
+  variant?: NavBadgeVariant
+}) {
+  return (
+    <span
+      className={cn(
+        '-mt-2 ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap',
+        NAV_BADGE_VARIANT_CLASSES[variant]
+      )}
+    >
+      {children}
+    </span>
+  )
 }
 
 /**
@@ -64,31 +85,74 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
           </DropdownMenuTrigger>
           <DropdownMenuContent side='bottom' align='start'>
             {normalizedLinks.map(
-              ({ title, href, isActive, disabled, external }) => (
-                <DropdownMenuItem
-                  key={`${title}-${href}`}
-                  render={
-                    external ? (
-                      <a
-                        href={href}
-                        target='_blank'
-                        rel='noopener noreferrer'
-                        className={!isActive ? 'text-muted-foreground' : ''}
-                      >
-                        {title}
-                      </a>
-                    ) : (
-                      <Link
-                        to={href}
-                        className={!isActive ? 'text-muted-foreground' : ''}
-                        disabled={disabled}
-                      >
-                        {title}
-                      </Link>
-                    )
-                  }
-                ></DropdownMenuItem>
-              )
+              ({
+                title,
+                href,
+                isActive,
+                disabled,
+                external,
+                newTab,
+                badge,
+                badgeVariant,
+              }) => {
+                if (disabled) {
+                  return (
+                    <DropdownMenuItem
+                      key={`${title}-${href}`}
+                      disabled
+                      onClick={(event) => event.preventDefault()}
+                      className='text-muted-foreground/80 flex items-center justify-between gap-2'
+                    >
+                      <span>{title}</span>
+                      {badge && (
+                        <span
+                          className={cn(
+                            'rounded-full border px-1.5 py-0.5 text-[10px] leading-none font-medium',
+                            NAV_BADGE_VARIANT_CLASSES[badgeVariant ?? 'amber']
+                          )}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </DropdownMenuItem>
+                  )
+                }
+
+                return (
+                  <DropdownMenuItem
+                    key={`${title}-${href}`}
+                    render={
+                      external || newTab ? (
+                        <a
+                          href={href}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          className={!isActive ? 'text-muted-foreground' : ''}
+                        >
+                          {title}
+                          {badge && (
+                            <NavLinkBadge variant={badgeVariant}>
+                              {badge}
+                            </NavLinkBadge>
+                          )}
+                        </a>
+                      ) : (
+                        <Link
+                          to={href}
+                          className={!isActive ? 'text-muted-foreground' : ''}
+                        >
+                          {title}
+                          {badge && (
+                            <NavLinkBadge variant={badgeVariant}>
+                              {badge}
+                            </NavLinkBadge>
+                          )}
+                        </Link>
+                      )
+                    }
+                  />
+                )
+              }
             )}
           </DropdownMenuContent>
         </DropdownMenu>
@@ -102,27 +166,69 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
         )}
         {...props}
       >
-        {normalizedLinks.map(({ title, href, isActive, disabled, external }) =>
-          external ? (
-            <a
-              key={`${title}-${href}`}
-              href={href}
-              target='_blank'
-              rel='noopener noreferrer'
-              className={`hover:text-primary text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
-            >
-              {title}
-            </a>
-          ) : (
-            <Link
-              key={`${title}-${href}`}
-              to={href}
-              disabled={disabled}
-              className={`hover:text-primary text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
-            >
-              {title}
-            </Link>
-          )
+        {normalizedLinks.map(
+          ({
+            title,
+            href,
+            isActive,
+            disabled,
+            external,
+            newTab,
+            badge,
+            badgeVariant,
+          }) => {
+            if (disabled) {
+              return (
+                <button
+                  key={`${title}-${href}`}
+                  type='button'
+                  aria-disabled='true'
+                  onClick={(event) => event.preventDefault()}
+                  className='text-muted-foreground/80 inline-flex shrink-0 cursor-default items-center text-sm font-medium select-none'
+                >
+                  <span>{title}</span>
+                  {badge && (
+                    <span
+                      className={cn(
+                        '-mt-2.5 ml-1 inline-flex shrink-0 items-center rounded-full border px-1.5 py-[1.5px] text-[9.5px] leading-none font-medium whitespace-nowrap',
+                        NAV_BADGE_VARIANT_CLASSES[badgeVariant ?? 'amber']
+                      )}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                </button>
+              )
+            }
+            if (external || newTab) {
+              return (
+                <a
+                  key={`${title}-${href}`}
+                  href={href}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  className={`hover:text-primary inline-flex shrink-0 items-center text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
+                >
+                  {title}
+                  {badge && (
+                    <NavLinkBadge variant={badgeVariant}>{badge}</NavLinkBadge>
+                  )}
+                </a>
+              )
+            }
+            return (
+              <Link
+                key={`${title}-${href}`}
+                to={href}
+                className={`hover:text-primary inline-flex shrink-0 items-center text-sm font-medium transition-colors ${isActive ? '' : 'text-muted-foreground'}`}
+              >
+                {title}
+                {badge && (
+                  <NavLinkBadge variant={badgeVariant}>{badge}</NavLinkBadge>
+                )}
+              </Link>
+            )
+          }
         )}
       </nav>
     </>

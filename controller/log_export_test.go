@@ -56,8 +56,8 @@ func seedExportLogs(t *testing.T, mainDB *gorm.DB, logDB *gorm.DB, now int64) {
 	t.Helper()
 	require.NoError(t, mainDB.Create(&model.Channel{Id: 9, Name: "primary"}).Error)
 	logs := []model.Log{
-		{UserId: 1, Username: "alice", CreatedAt: now - 3600, Type: model.LogTypeConsume, ModelName: "gpt-a", ChannelId: 9, Quota: 10, RequestId: "a-1", Other: `{"admin_info":{"use_channel":["9"]}}`},
-		{UserId: 2, Username: "bob", CreatedAt: now - 1800, Type: model.LogTypeConsume, ModelName: "gpt-b", ChannelId: 9, Quota: 20, RequestId: "b-1"},
+		{UserId: 1, Username: "alice", CreatedAt: now - 3600, Type: model.LogTypeConsume, ModelName: "gpt-a", ChannelId: 9, Quota: 10, RequestId: "a-1", UpstreamRequestId: "up-a-1", Other: `{"admin_info":{"use_channel":["9"]}}`},
+		{UserId: 2, Username: "bob", CreatedAt: now - 1800, Type: model.LogTypeConsume, ModelName: "gpt-b", ChannelId: 9, Quota: 20, RequestId: "b-1", UpstreamRequestId: "up-b-1"},
 		{UserId: 1, Username: "alice", CreatedAt: now - 60, Type: model.LogTypeError, ModelName: "gpt-a", RequestId: "a-2"},
 		{UserId: 1, Username: "alice", CreatedAt: now - 400*24*3600, Type: model.LogTypeConsume, ModelName: "gpt-a", RequestId: "a-old"},
 	}
@@ -128,6 +128,13 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 			listed := callLogHandler(t, GetUserLogs, 1, common.RoleCommonUser, query)[0]
 			require.Equal(t, true, listed["success"])
 			assert.EqualValues(t, 2, listed["data"].(map[string]any)["total"])
+			listedItems := listed["data"].(map[string]any)["items"].([]any)
+			for _, rawItem := range listedItems {
+				item := rawItem.(map[string]any)
+				assert.EqualValues(t, 0, item["channel"])
+				assert.Empty(t, item["channel_name"])
+				assert.Empty(t, item["upstream_request_id"])
+			}
 			listed = callLogHandler(t, GetAllLogs, 3, common.RoleAdminUser, query+"&username=alice")[0]
 			require.Equal(t, true, listed["success"])
 			assert.EqualValues(t, 2, listed["data"].(map[string]any)["total"])
@@ -137,13 +144,17 @@ func TestLogExportDatabaseMatrix(t *testing.T) {
 			assert.Equal(t, []any{"a-2", "a-1"}, exportedRequestIds(own))
 			assert.Equal(t, map[string]any{"success": true, "message": "", "data": map[string]any{"count": float64(2)}}, own[2])
 			assert.Equal(t, float64(1), own[0]["id"], "user exports carry list positions, not row ids")
+			assert.EqualValues(t, 0, own[1]["channel"])
 			assert.Empty(t, own[1]["channel_name"])
+			assert.Empty(t, own[1]["upstream_request_id"])
 			assert.NotContains(t, own[1]["other"], "admin_info")
 
 			all := callLogHandler(t, ExportAllLogs, 3, common.RoleAdminUser, query+"&model_name=gpt-%25")
 			require.Len(t, all, 4)
 			assert.Equal(t, []any{"a-2", "b-1", "a-1"}, exportedRequestIds(all))
+			assert.EqualValues(t, 9, all[2]["channel"])
 			assert.Equal(t, "primary", all[2]["channel_name"])
+			assert.Equal(t, "up-a-1", all[2]["upstream_request_id"])
 			assert.Contains(t, all[2]["other"], "admin_info")
 			assert.Equal(t, true, all[3]["success"])
 		})
@@ -211,6 +222,30 @@ func TestLogExportRules(t *testing.T) {
 		assert.Equal(t, true, other[len(other)-1]["success"], "other users are not blocked")
 		release()
 		assert.Len(t, callLogHandler(t, ExportUserLogs, 1, common.RoleCommonUser, recent), 3)
+	})
+
+	t.Run("upstream filters ignored for common users", func(t *testing.T) {
+		// upstream_request_id must not act as an oracle on self endpoints.
+		selfByUpstream := callLogHandler(t, GetUserLogs, 1, common.RoleCommonUser, recent+"&upstream_request_id=non-existent")[0]
+		require.Equal(t, true, selfByUpstream["success"])
+		assert.EqualValues(t, 2, selfByUpstream["data"].(map[string]any)["total"])
+
+		adminByUpstream := callLogHandler(t, GetAllLogs, 3, common.RoleAdminUser, recent+"&upstream_request_id=up-a-1")[0]
+		require.Equal(t, true, adminByUpstream["success"])
+		assert.EqualValues(t, 1, adminByUpstream["data"].(map[string]any)["total"])
+
+		// channel query parameter must be ignored for non-admin callers on self stat.
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest(http.MethodGet, "/api/log/self/stat?"+recent+"&channel=999", nil)
+		ctx.Set("id", 1)
+		ctx.Set("username", "alice")
+		ctx.Set("role", common.RoleCommonUser)
+		GetLogsSelfStat(ctx)
+		var statResp map[string]any
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &statResp))
+		require.Equal(t, true, statResp["success"])
+		assert.EqualValues(t, 10, statResp["data"].(map[string]any)["quota"])
 	})
 }
 

@@ -16,10 +16,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { getModelCardBadges } from '@/lib/model-card-tags'
+
 import {
   SORT_OPTIONS,
   MODEL_ORDER_SORTS,
   FILTER_ALL,
+  MODALITIES,
   QUOTA_TYPES,
   QUOTA_TYPE_VALUES,
   ENDPOINT_TYPES,
@@ -29,6 +32,7 @@ import {
 import type { ModelOrder, PricingModel } from '../types'
 import { compileBillingExpression } from './billing-expression/parser'
 import { visitExpression } from './billing-expression/types'
+import { getModelSquareModality } from './catalog-insights'
 import {
   getCardExamplePrice,
   getDynamicPricingSummary,
@@ -57,7 +61,8 @@ export function filterBySearch(
     (m) =>
       m.model_name?.toLowerCase().includes(lowerQuery) ||
       m.description?.toLowerCase().includes(lowerQuery) ||
-      m.tags?.toLowerCase().includes(lowerQuery) ||
+      (m.tags &&
+        parseTags(m.tags).join(',').toLowerCase().includes(lowerQuery)) ||
       m.vendor_name?.toLowerCase().includes(lowerQuery)
   )
 }
@@ -259,12 +264,24 @@ export function sortModels(
 }
 
 /**
+ * Filter models by modality
+ */
+export function filterByModality(
+  models: PricingModel[],
+  modality: string
+): PricingModel[] {
+  if (!modality || modality === MODALITIES.ALL) return models
+  return models.filter((m) => getModelSquareModality(m) === modality)
+}
+
+/**
  * Apply all filters and sorting to models
  */
 export function filterAndSortModels(
   models: PricingModel[],
   filters: {
     search: string
+    modality?: string
     vendor: string
     group: string
     quotaType: string
@@ -275,6 +292,7 @@ export function filterAndSortModels(
   }
 ): PricingModel[] {
   let result = filterBySearch(models, filters.search)
+  result = filterByModality(result, filters.modality ?? MODALITIES.ALL)
   result = filterByVendor(result, filters.vendor)
   result = filterByGroup(result, filters.group)
   result = filterByQuotaType(result, filters.quotaType)
@@ -290,10 +308,7 @@ export function filterAndSortModels(
  */
 export function parseTags(tagsString?: string): string[] {
   if (!tagsString) return []
-  return tagsString
-    .split(/[,;|\s]+/)
-    .map((t) => t.trim())
-    .filter(Boolean)
+  return getModelCardBadges(tagsString).map((item) => item.label)
 }
 
 /**

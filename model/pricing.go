@@ -30,6 +30,7 @@ type Pricing struct {
 	BillingPluginVariants  []PricingPluginVariant               `json:"billing_plugin_variants,omitempty"`
 	ModelName              string                               `json:"model_name"`
 	Description            string                               `json:"description,omitempty"`
+	HasDoc                 bool                                 `json:"has_doc,omitempty"`
 	Icon                   string                               `json:"icon,omitempty"`
 	Tags                   string                               `json:"tags,omitempty"`
 	VendorID               int                                  `json:"vendor_id,omitempty"`
@@ -81,18 +82,20 @@ var (
 	modelSupportEndpointsLock = sync.RWMutex{}
 )
 
-func GetPricing() []Pricing {
-	if time.Since(lastGetPricingTime) > time.Minute*1 || len(pricingMap) == 0 {
-		updatePricingLock.Lock()
-		defer updatePricingLock.Unlock()
-		// Double check after acquiring the lock
-		if time.Since(lastGetPricingTime) > time.Minute*1 || len(pricingMap) == 0 {
-			modelSupportEndpointsLock.Lock()
-			defer modelSupportEndpointsLock.Unlock()
-			updatePricing()
-		}
+func pricingSnapshot() ([]Pricing, []PricingVendor) {
+	updatePricingLock.Lock()
+	defer updatePricingLock.Unlock()
+	if time.Since(lastGetPricingTime) > time.Minute || len(pricingMap) == 0 {
+		modelSupportEndpointsLock.Lock()
+		defer modelSupportEndpointsLock.Unlock()
+		updatePricing()
 	}
-	return pricingMap
+	return pricingMap, vendorsList
+}
+
+func GetPricing() []Pricing {
+	pricing, _ := pricingSnapshot()
+	return pricing
 }
 
 func InvalidatePricingCache() {
@@ -106,11 +109,8 @@ func InvalidatePricingCache() {
 
 // GetVendors 返回当前定价接口使用到的供应商信息
 func GetVendors() []PricingVendor {
-	if time.Since(lastGetPricingTime) > time.Minute*1 || len(pricingMap) == 0 {
-		// 保证先刷新一次
-		GetPricing()
-	}
-	return vendorsList
+	_, vendors := pricingSnapshot()
+	return vendors
 }
 
 func GetModelSupportEndpointTypes(model string) []constant.EndpointType {
@@ -240,7 +240,7 @@ func updatePricing() {
 	}
 	// 预加载模型元数据与供应商一次，避免循环查询
 	var allMeta []Model
-	_ = DB.Find(&allMeta).Error
+	metadataErr := DB.Find(&allMeta).Error
 	names := make([]string, 0, len(enableAbilities))
 	for _, ability := range enableAbilities {
 		names = append(names, ability.Model)
@@ -393,6 +393,7 @@ func updatePricing() {
 				continue
 			}
 			pricing.Description = meta.Description
+			pricing.HasDoc = strings.TrimSpace(meta.Doc) != ""
 			pricing.Icon = meta.Icon
 			pricing.Tags = meta.Tags
 			pricing.VendorID = meta.VendorID
@@ -511,6 +512,11 @@ func updatePricing() {
 	modelEnableGroupsLock.Unlock()
 
 	lastGetPricingTime = time.Now()
+	if squareJournal != nil && metadataErr == nil {
+		if err := squareJournal.record(pricingMap, lastGetPricingTime.UTC()); err != nil {
+			common.SysError(common.LogText("Failed to save model square updates: %v", err))
+		}
+	}
 }
 
 // GetSupportedEndpointMap 返回全局端点到路径的映射

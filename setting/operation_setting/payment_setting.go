@@ -18,6 +18,11 @@ type PaymentSetting struct {
 	ComplianceConfirmedBy  int    `json:"compliance_confirmed_by"`
 	ComplianceConfirmedIP  string `json:"compliance_confirmed_ip"`
 
+	XunhuFeePercent float64 `json:"xunhu_fee_percent"`
+	XunhuEnabled    bool    `json:"xunhu_enabled"`
+	XunhuAppID      string  `json:"xunhu_app_id"`
+	XunhuAppSecret  string  `json:"xunhu_app_secret"`
+
 	// 易支付签名方式：MD5 使用 EpayKey；RSA 使用商户私钥签名请求、平台公钥验证回调。
 	EpaySignType           string `json:"epay_sign_type"`
 	EpayMerchantPrivateKey string `json:"epay_merchant_private_key"`
@@ -37,8 +42,9 @@ const (
 
 // 默认配置
 var paymentSetting = PaymentSetting{
-	AmountOptions:  []int{10, 20, 50, 100, 200, 500},
-	AmountDiscount: map[int]float64{},
+	XunhuFeePercent: 1.6,
+	AmountOptions:   []int{10, 20, 50, 100, 200, 500},
+	AmountDiscount:  map[int]float64{},
 	// 没有保存过签名方式的站点按 MD5 运行，升级后行为不变。
 	EpaySignType: EpaySignTypeMD5,
 }

@@ -87,11 +87,12 @@ export function TransferDialog({
       onOpenChange={onOpenChange}
       title={t('Transfer Rewards')}
       description={t('Move affiliate rewards to your main balance')}
-      contentClassName='max-sm:w-[calc(100vw-1.5rem)] sm:max-w-md'
+      headerClassName='wallet-dialog-heading'
+      contentClassName='wallet-dialog rounded-2xl max-sm:w-[calc(100vw-1.5rem)] sm:max-w-md'
       titleClassName='text-xl font-semibold'
-      footerClassName='grid grid-cols-2 gap-2 sm:flex'
+      footerClassName='grid grid-cols-2 gap-2 sm:flex [&_button]:h-auto [&_button]:min-h-10 [&_button]:whitespace-normal'
       contentHeight='auto'
-      bodyClassName='space-y-4'
+      bodyClassName='space-y-4 wrap-anywhere'
       footer={
         <>
           <Button
@@ -102,6 +103,7 @@ export function TransferDialog({
             {t('Cancel')}
           </Button>
           <Button
+            className='sky-primary'
             onClick={handleConfirm}
             disabled={transferring || !canTransfer}
           >

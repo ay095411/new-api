@@ -11,7 +11,9 @@ const (
 )
 
 type GeneralSetting struct {
-	DocsLink            string `json:"docs_link"`
+	DocsLink string `json:"docs_link"`
+	// 无限画布站点源地址，例如 https://canvas.example.com；留空表示未接入画布
+	CanvasLink          string `json:"canvas_link"`
 	PingIntervalEnabled bool   `json:"ping_interval_enabled"`
 	PingIntervalSeconds int    `json:"ping_interval_seconds"`
 	// 当前站点额度展示类型：USD / CNY / TOKENS
@@ -20,16 +22,39 @@ type GeneralSetting struct {
 	CustomCurrencySymbol string `json:"custom_currency_symbol"`
 	// 自定义货币与美元汇率（1 USD = X Custom）
 	CustomCurrencyExchangeRate float64 `json:"custom_currency_exchange_rate"`
+	// 顶部常驻通知栏：是否显示、文案、配图、联系客服二维码及按钮/弹窗文案
+	TopNoticeEnabled           bool   `json:"top_notice_enabled"`
+	TopNoticeText              string `json:"top_notice_text"`
+	TopNoticeImage             string `json:"top_notice_image"`
+	TopNoticeQrcode            string `json:"top_notice_qrcode"`
+	TopNoticeContactText       string `json:"top_notice_contact_text"`
+	TopNoticeDialogTitle       string `json:"top_notice_dialog_title"`
+	TopNoticeDialogDescription string `json:"top_notice_dialog_description"`
+
+	StarlightEnabled  bool    `json:"starlight_enabled"`
+	StarlightPostCNY  float64 `json:"starlight_post_cny"`
+	StarlightLikesCNY float64 `json:"starlight_likes_cny"`
 }
 
 // 默认配置
 var generalSetting = GeneralSetting{
 	DocsLink:                   "https://docs.newapi.pro",
+	CanvasLink:                 "",
 	PingIntervalEnabled:        false,
 	PingIntervalSeconds:        60,
 	QuotaDisplayType:           QuotaDisplayTypeUSD,
 	CustomCurrencySymbol:       "¤",
 	CustomCurrencyExchangeRate: 1.0,
+	TopNoticeEnabled:           true,
+	TopNoticeText:              "量大可谈",
+	TopNoticeImage:             "",
+	TopNoticeQrcode:            "",
+	TopNoticeContactText:       "",
+	TopNoticeDialogTitle:       "",
+	TopNoticeDialogDescription: "",
+	StarlightEnabled:           true,
+	StarlightPostCNY:           2,
+	StarlightLikesCNY:          1,
 }
 
 func init() {

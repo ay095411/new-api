@@ -1,19 +1,30 @@
 package controller
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestTaskLogDTOSeparatesUserAdminAndRootDetails(t *testing.T) {
 	task := &model.Task{
-		TaskID:   "task_public",
-		Platform: "document-parser",
+		TaskID:    "task_public",
+		Platform:  "document-parser",
+		ChannelId: 9,
+		Properties: model.Properties{
+			Input:             "prompt",
+			OriginModelName:   "public-model",
+			UpstreamModelName: "upstream-secret-model",
+		},
+		Data: json.RawMessage(`{"upstream_secret":"hidden"}`),
 		PrivateData: model.TaskPrivateData{
 			Key:            "channel-secret-canary",
 			UpstreamTaskID: "upstream-private",
@@ -40,12 +51,24 @@ func TestTaskLogDTOSeparatesUserAdminAndRootDetails(t *testing.T) {
 	assert.Nil(t, userView.AdminInfo)
 	assert.Nil(t, userView.RootInfo)
 	assert.Empty(t, userView.Platform)
+	assert.Zero(t, userView.ChannelId)
+	assert.Nil(t, userView.Data)
+	userProps, ok := userView.Properties.(model.Properties)
+	require.True(t, ok)
+	assert.Equal(t, "public-model", userProps.OriginModelName)
+	assert.Empty(t, userProps.UpstreamModelName)
 	userJSON, err := common.Marshal(userView)
 	require.NoError(t, err)
 	assert.NotContains(t, string(userJSON), "document-parser")
+	assert.NotContains(t, string(userJSON), "upstream-secret-model")
+	assert.NotContains(t, string(userJSON), "upstream_secret")
 
 	adminView := tasksToDto([]*model.Task{task}, false, common.RoleAdminUser)[0]
 	assert.Equal(t, "document-parser", adminView.Platform)
+	assert.Equal(t, 9, adminView.ChannelId)
+	adminProps, ok := adminView.Properties.(model.Properties)
+	require.True(t, ok)
+	assert.Equal(t, "upstream-secret-model", adminProps.UpstreamModelName)
 	require.NotNil(t, adminView.AdminInfo)
 	require.NotNil(t, adminView.AdminInfo.TaskPlugin)
 	assert.Equal(t, "document-parser", adminView.AdminInfo.TaskPlugin.Key)
@@ -140,4 +163,61 @@ func TestTaskLogDTOKeepsFailureReasonAndDoesNotMarkPluginTaskLegacy(t *testing.T
 	assert.False(t, pluginView.LegacyVideoAvailable)
 	assert.Empty(t, pluginView.ResultURL)
 	assert.Empty(t, pluginView.FailReason)
+}
+
+func TestGetUserTaskAndMidjourneyStripUpstreamIdentity(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	originalDB := model.DB
+	database, _ := openTaskDialectDatabase(t, &model.Task{}, &model.Midjourney{})
+	model.DB = database
+	t.Cleanup(func() { model.DB = originalDB })
+
+	require.NoError(t, database.Create(&model.Task{
+		TaskID:    "task_user_1",
+		Platform:  "secret-platform",
+		UserId:    7,
+		ChannelId: 42,
+		Status:    model.TaskStatusSuccess,
+		Properties: model.Properties{
+			OriginModelName:   "public-video",
+			UpstreamModelName: "upstream-video",
+		},
+		Data: json.RawMessage(`{"upstream":"secret"}`),
+	}).Error)
+	require.NoError(t, database.Create(&model.Midjourney{
+		UserId:     7,
+		MjId:       "mj_user_1",
+		ChannelId:  42,
+		Properties: `{"discordInstanceId":"private"}`,
+	}).Error)
+
+	// platform query param must not filter user tasks
+	taskRecorder := httptest.NewRecorder()
+	taskCtx, _ := gin.CreateTestContext(taskRecorder)
+	taskCtx.Set("id", 7)
+	taskCtx.Request = httptest.NewRequest(http.MethodGet, "/api/task/self?platform=other-platform", nil)
+	GetUserTask(taskCtx)
+	assert.Equal(t, http.StatusOK, taskRecorder.Code)
+	assert.Contains(t, taskRecorder.Body.String(), "task_user_1")
+	assert.NotContains(t, taskRecorder.Body.String(), "secret-platform")
+	assert.NotContains(t, taskRecorder.Body.String(), "upstream-video")
+	assert.NotContains(t, taskRecorder.Body.String(), "secret")
+
+	mjRecorder := httptest.NewRecorder()
+	mjCtx, _ := gin.CreateTestContext(mjRecorder)
+	mjCtx.Set("id", 7)
+	mjCtx.Request = httptest.NewRequest(http.MethodGet, "/api/mj/self", nil)
+	GetUserMidjourney(mjCtx)
+	assert.Equal(t, http.StatusOK, mjRecorder.Code)
+	var mjResp struct {
+		Success bool `json:"success"`
+		Data    struct {
+			Items []model.Midjourney `json:"items"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(mjRecorder.Body.Bytes(), &mjResp))
+	require.True(t, mjResp.Success)
+	require.Len(t, mjResp.Data.Items, 1)
+	assert.Zero(t, mjResp.Data.Items[0].ChannelId)
+	assert.Empty(t, mjResp.Data.Items[0].Properties)
 }

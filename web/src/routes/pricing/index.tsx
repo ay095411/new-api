@@ -25,6 +25,7 @@ import { useAuthStore } from '@/stores/auth-store'
 
 const pricingSearchSchema = z.object({
   search: z.string().optional(),
+  modality: z.string().optional(),
   sort: z.string().optional(),
   vendor: z.string().optional(),
   group: z.string().optional(),

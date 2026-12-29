@@ -162,6 +162,12 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}
 	relayInfo.SetRequestPluginIngress(ingressSteps, ingressRecord)
 
+	var imageLog *imageLogCapture
+	if relayFormat == types.RelayFormatOpenAIImage && constant.ImageLogEnabled && common.LogConsumeEnabled && requestId != "" && relayInfo.UserId > 0 {
+		imageLog = &imageLogCapture{ResponseWriter: c.Writer}
+		c.Writer = imageLog
+	}
+
 	defer func() {
 		recovered := recover()
 		resultErr := newAPIError
@@ -246,6 +252,9 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		if newAPIError == nil {
 			service.MarkRequestPolicySuccess(c, relayInfo.StreamStatus)
 			relayInfo.LastError = nil
+			if imageLog != nil {
+				imageLog.save(c, relayInfo.UserId, requestId)
+			}
 			return
 		}
 

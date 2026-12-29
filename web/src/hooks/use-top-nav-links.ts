@@ -29,6 +29,10 @@ export type TopNavLink = {
   disabled?: boolean
   requiresAuth?: boolean
   external?: boolean
+  /** Open in a new tab; used when the destination leaves the SPA immediately. */
+  newTab?: boolean
+  badge?: string
+  badgeVariant?: 'amber' | 'emerald'
 }
 
 /**
@@ -57,6 +61,9 @@ export function useTopNavLinks(): TopNavLink[] {
 
   // Documentation link (may be external)
   const docsLink: string | undefined = status?.docs_link as string | undefined
+  // Infinite canvas is only reachable when the site configures its address.
+  const canvasLink =
+    typeof status?.canvas_link === 'string' ? status.canvas_link.trim() : ''
 
   const isAuthed = !!auth?.user
 
@@ -77,6 +84,33 @@ export function useTopNavLinks(): TopNavLink[] {
   if (pricing && typeof pricing === 'object' && pricing.enabled) {
     const requiresAuth = pricing.requireAuth && !isAuthed
     links.push({ title: t('Model Square'), href: '/pricing', requiresAuth })
+  }
+
+  // Infinite canvas runs on its own site, so the entry only appears once the
+  // administrator configures its address.
+  if (canvasLink) {
+    links.push({
+      title: t('Infinite canvas'),
+      href: '/canvas',
+      requiresAuth: !isAuthed,
+      // The hand-off page forwards to the canvas site, so keep this tab on the
+      // current page instead of navigating it away.
+      newTab: true,
+      badge: t('Beta'),
+    })
+  }
+
+  // Pelican test has its own HeaderNavModules entry independent of canvas_link.
+  const pelican = modules?.pelican
+  if (pelican && typeof pelican === 'object' && pelican.enabled) {
+    const requiresAuth = pelican.requireAuth && !isAuthed
+    links.push({
+      title: t('Pelican test'),
+      href: '/pelican',
+      requiresAuth,
+      badge: t('New'),
+      badgeVariant: 'emerald',
+    })
   }
 
   // Rankings

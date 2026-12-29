@@ -834,6 +834,11 @@ func newAuditTestDatabase(t *testing.T, kind, dsn string) (*gorm.DB, string) {
 		path := t.TempDir() + "/audit.db"
 		db, err := gorm.Open(sqlite.Open(path), &gorm.Config{})
 		require.NoError(t, err)
+		// The fixture owns this handle even when a caller reopens the path via InitDB.
+		// Release it before t.TempDir removes the file on Windows.
+		conn, err := db.DB()
+		require.NoError(t, err)
+		t.Cleanup(func() { assert.NoError(t, conn.Close()) })
 		return db, path
 	}
 	require.NotEmpty(t, dsn)

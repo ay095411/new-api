@@ -16,38 +16,38 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Link } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 
-interface HeroButtonsProps {
-  isAuthenticated: boolean
-}
-
-/**
- * Hero section action buttons
- */
-export function HeroButtons({ isAuthenticated }: HeroButtonsProps) {
+export function SupportQrCode({ src }: { src: string }) {
   const { t } = useTranslation()
-  if (isAuthenticated) {
+  const [failed, setFailed] = useState(false)
+
+  if (failed) {
     return (
-      <Button size='lg' render={<Link to='/dashboard' />}>
-        {t('Go to Dashboard')} <ArrowRight className='ml-2 h-5 w-5' />
-      </Button>
+      <div className='flex flex-col items-center gap-3 py-8'>
+        <p role='alert' className='text-muted-foreground text-sm'>
+          {t('Failed to load image')}
+        </p>
+        <Button variant='outline' onClick={() => setFailed(false)}>
+          <RefreshCw aria-hidden />
+          {t('Retry')}
+        </Button>
+      </div>
     )
   }
 
   return (
-    <>
-      <Button size='lg' render={<Link to='/sign-up' />}>
-        {t('Get Started')}
-        <ArrowRight className='ml-2 h-5 w-5' />
-      </Button>
-      <Button size='lg' variant='outline' render={<Link to='/sign-in' />}>
-        {t('Sign In')}
-      </Button>
-    </>
+    <div className='support-qr-frame mx-auto w-full max-w-[16rem] rounded-2xl bg-white p-4 shadow-sm'>
+      <img
+        src={src}
+        alt={t('Support QR code')}
+        onError={() => setFailed(true)}
+        className='block aspect-square w-full object-contain'
+      />
+    </div>
   )
 }

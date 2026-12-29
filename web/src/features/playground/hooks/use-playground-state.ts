@@ -42,11 +42,15 @@ const MESSAGE_SAVE_DEBOUNCE_MS = 500
 /**
  * Main state management hook for playground
  */
-export function usePlaygroundState() {
-  // Load initial state from localStorage
-  const [config, setConfig] = useState<PlaygroundConfig>(
-    getInitialPlaygroundConfig
-  )
+export function usePlaygroundState(initialModel?: string) {
+  // Load initial state from localStorage, honoring explicit URL model target.
+  const [config, setConfig] = useState<PlaygroundConfig>(() => {
+    const initial = getInitialPlaygroundConfig()
+    if (initialModel) {
+      return { ...initial, model: initialModel }
+    }
+    return initial
+  })
 
   const [parameterEnabled, setParameterEnabled] = useState<ParameterEnabled>(
     getInitialParameterEnabled
@@ -119,6 +123,11 @@ export function usePlaygroundState() {
     },
     []
   )
+
+  useEffect(() => {
+    if (!initialModel) return
+    updateConfig('model', initialModel)
+  }, [initialModel, updateConfig])
 
   // Update parameter enabled with automatic save
   const updateParameterEnabled = useCallback(

@@ -187,6 +187,33 @@ export interface SystemStatus {
   quota_remind_enabled?: boolean
   /** Site default low balance reminder threshold, in quota units */
   quota_remind_threshold?: number
+  /** Campaign rewards in CNY fen. Omitted when the campaign is off. */
+  starlight_fen?: {
+    signup?: number
+    inviter?: number
+    post: number
+    likes: number
+  }
+  /** Persistent top notice bar shown above the page chrome. */
+  top_notice_enabled?: boolean
+  top_notice_text?: string
+  /** Optional illustration displayed before the notice text. */
+  top_notice_image?: string
+  /** QR code image shown when a visitor asks to contact support. */
+  top_notice_qrcode?: string
+  /** Optional custom label for the contact button in the top notice bar. */
+  top_notice_contact_text?: string
+  /** Optional custom title for the support QR code dialog. */
+  top_notice_dialog_title?: string
+  /** Optional custom description for the support QR code dialog. */
+  top_notice_dialog_description?: string
+  /** Documentation site address, used by the header and home page CTAs. */
+  docs_link?: string
+  /**
+   * Address of the self-hosted infinite canvas. Empty means the canvas feature
+   * is not deployed for this site, so no entry point is shown.
+   */
+  canvas_link?: string
   [key: string]: unknown
 }
 

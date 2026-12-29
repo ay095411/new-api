@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Share2 } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { CopyButton } from '@/components/copy-button'
@@ -35,6 +36,7 @@ interface AffiliateRewardsCardProps {
   onTransfer: () => void
   complianceConfirmed?: boolean
   loading?: boolean
+  showReferral?: boolean
 }
 
 export function AffiliateRewardsCard({
@@ -43,12 +45,27 @@ export function AffiliateRewardsCard({
   onTransfer,
   complianceConfirmed = true,
   loading,
+  showReferral,
 }: AffiliateRewardsCardProps) {
   const { t } = useTranslation()
+  const card = useRef<HTMLDivElement>(null)
+  const followedLink = useRef(false)
+
+  useEffect(() => {
+    if (!showReferral) {
+      followedLink.current = false
+      return
+    }
+    if (loading || followedLink.current || !card.current) return
+    followedLink.current = true
+    card.current.focus({ preventScroll: true })
+    card.current.scrollIntoView({ block: 'start' })
+  }, [loading, showReferral])
+
   if (loading) {
     return (
-      <Card data-card-hover='false' className='bg-muted/20 py-0'>
-        <CardContent className='grid gap-4 p-3 sm:p-4 lg:grid-cols-[minmax(220px,1fr)_minmax(220px,0.72fr)_minmax(320px,1.15fr)] lg:items-center'>
+      <Card data-card-hover='false' className='wallet-referral min-w-0 py-0'>
+        <CardContent className='grid gap-4 p-3 sm:p-4 xl:grid-cols-3 xl:items-center'>
           <div>
             <Skeleton className='h-5 w-32' />
             <Skeleton className='mt-2 h-4 w-48' />
@@ -63,17 +80,23 @@ export function AffiliateRewardsCard({
   const hasRewards = (user?.aff_quota ?? 0) > 0
 
   return (
-    <Card data-card-hover='false' className='bg-muted/20 py-0'>
-      <CardContent className='grid gap-3 p-3 sm:gap-4 sm:p-4 lg:grid-cols-[minmax(200px,1fr)_minmax(180px,0.65fr)_minmax(280px,1fr)] lg:items-center'>
+    <Card
+      ref={card}
+      id='referral'
+      role='region'
+      aria-label={t('Referral Program')}
+      tabIndex={-1}
+      data-card-hover='false'
+      className='wallet-referral min-w-0 scroll-mt-4 py-0'
+    >
+      <CardContent className='grid gap-3 p-3 sm:gap-4 sm:p-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1.2fr] xl:items-center'>
         <div className='flex min-w-0 items-center gap-2.5'>
           <IconBadge tone='chart-3'>
             <Share2 />
           </IconBadge>
           <div className='min-w-0'>
-            <h3 className='truncate text-sm font-semibold'>
-              {t('Referral Program')}
-            </h3>
-            <p className='text-muted-foreground line-clamp-1 text-xs'>
+            <h3 className='text-sm font-semibold'>{t('Referral Program')}</h3>
+            <p className='text-muted-foreground mt-1 text-xs leading-relaxed'>
               {t(
                 'Earn rewards when users join through your referral link. Transfer accumulated rewards to your balance anytime.'
               )}
@@ -81,28 +104,29 @@ export function AffiliateRewardsCard({
           </div>
         </div>
 
-        <div className='grid grid-cols-3 gap-1.5 text-center'>
+        <div className='bg-muted/30 grid grid-cols-3 gap-2 self-center rounded-xl border px-2 py-3 text-center wrap-anywhere'>
           {[
             [t('Pending'), formatQuota(user?.aff_quota ?? 0)],
             [t('Total Earned'), formatQuota(user?.aff_history_quota ?? 0)],
             [t('Invites'), String(user?.aff_count ?? 0)],
           ].map(([label, value]) => (
             <div key={label}>
-              <div className='text-muted-foreground truncate text-[10px] font-medium tracking-wider uppercase'>
+              <div className='text-muted-foreground text-xs font-medium'>
                 {label}
               </div>
-              <div className='mt-0.5 truncate text-sm font-semibold tabular-nums'>
+              <div className='mt-1 text-sm font-semibold tabular-nums'>
                 {value}
               </div>
             </div>
           ))}
         </div>
 
-        <div className='flex items-center gap-2'>
+        <div className='flex min-w-0 flex-wrap items-center gap-2 md:col-span-2 xl:col-span-1'>
           <Input
+            aria-label={t('Referral link:')}
             value={affiliateLink}
             readOnly
-            className='border-muted bg-background/70 h-9 min-w-0 flex-1 font-mono text-xs'
+            className='border-muted bg-background/70 h-9 min-w-0 flex-1 basis-36 font-mono text-xs'
           />
           <CopyButton
             value={affiliateLink}
@@ -116,7 +140,7 @@ export function AffiliateRewardsCard({
             <Button
               onClick={onTransfer}
               disabled={!complianceConfirmed}
-              className='h-9 shrink-0 px-3'
+              className='h-auto min-h-9 max-w-full grow px-3 whitespace-normal'
               size='sm'
             >
               {t('Transfer to Balance')}
@@ -124,7 +148,7 @@ export function AffiliateRewardsCard({
           )}
         </div>
         {!complianceConfirmed ? (
-          <p className='text-muted-foreground text-xs lg:col-span-3'>
+          <p className='text-muted-foreground text-xs md:col-span-2 xl:col-span-3'>
             {t(
               'Referral reward transfer is disabled until the administrator confirms compliance terms.'
             )}

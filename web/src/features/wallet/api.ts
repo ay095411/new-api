@@ -19,6 +19,8 @@ For commercial licensing, please contact support@quantumnous.com
 import { api } from '@/lib/api'
 
 import type {
+  XunhuCheckout,
+  XunhuPaymentRequest,
   RedemptionRequest,
   PaymentRequest,
   AmountRequest,
@@ -244,5 +246,34 @@ export async function completeOrder(
   request: CompleteOrderRequest
 ): Promise<ApiResponse> {
   const res = await api.post('/api/user/topup/complete', request)
+  return res.data
+}
+export async function calculateXunhuAmount(
+  request: AmountRequest
+): Promise<AmountResponse> {
+  const res = await api.post('/api/user/xunhu/amount', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+export async function startXunhuPayment(
+  request: XunhuPaymentRequest
+): Promise<ApiResponse<XunhuCheckout>> {
+  const endpoint =
+    'plan_id' in request ? '/api/subscription/xunhu/pay' : '/api/user/xunhu/pay'
+  const res = await api.post(endpoint, request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+export async function getXunhuStatus(
+  tradeNo: string
+): Promise<ApiResponse<{ status: string }>> {
+  const res = await api.get('/api/user/xunhu/status', {
+    params: { trade_no: tradeNo },
+    skipBusinessError: true,
+  } as Record<string, unknown>)
   return res.data
 }

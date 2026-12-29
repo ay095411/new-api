@@ -53,6 +53,8 @@ const headerNavSchema = z.object({
   console: z.boolean(),
   pricingEnabled: z.boolean(),
   pricingRequireAuth: z.boolean(),
+  pelicanEnabled: z.boolean(),
+  pelicanRequireAuth: z.boolean(),
   rankingsEnabled: z.boolean(),
   rankingsRequireAuth: z.boolean(),
   docs: z.boolean(),
@@ -81,6 +83,14 @@ const toFormValues = (config: HeaderNavModulesConfig): HeaderNavFormValues => ({
     config.pricing?.requireAuth === undefined
       ? HEADER_NAV_DEFAULT.pricing.requireAuth
       : Boolean(config.pricing.requireAuth),
+  pelicanEnabled:
+    config.pelican?.enabled === undefined
+      ? HEADER_NAV_DEFAULT.pelican.enabled
+      : Boolean(config.pelican.enabled),
+  pelicanRequireAuth:
+    config.pelican?.requireAuth === undefined
+      ? HEADER_NAV_DEFAULT.pelican.requireAuth
+      : Boolean(config.pelican.requireAuth),
   rankingsEnabled:
     config.rankings?.enabled === undefined
       ? HEADER_NAV_DEFAULT.rankings.enabled
@@ -125,6 +135,11 @@ export function HeaderNavigationSection({
         ...(config.pricing ?? HEADER_NAV_DEFAULT.pricing),
         enabled: values.pricingEnabled,
         requireAuth: values.pricingRequireAuth,
+      },
+      pelican: {
+        ...(config.pelican ?? HEADER_NAV_DEFAULT.pelican),
+        enabled: values.pelicanEnabled,
+        requireAuth: values.pelicanRequireAuth,
       },
       rankings: {
         ...(config.rankings ?? HEADER_NAV_DEFAULT.rankings),
@@ -178,7 +193,10 @@ export function HeaderNavigationSection({
   const accessModules: Array<{
     enabledKey: keyof HeaderNavFormValues
     requireAuthKey: keyof HeaderNavFormValues
-    requireAuthDependsOn: 'pricingEnabled' | 'rankingsEnabled'
+    requireAuthDependsOn:
+      | 'pricingEnabled'
+      | 'pelicanEnabled'
+      | 'rankingsEnabled'
     title: string
     description: string
     requireAuthTitle: string
@@ -193,6 +211,19 @@ export function HeaderNavigationSection({
       requireAuthTitle: t('Require login to view models'),
       requireAuthDescription: t(
         'Visitors must authenticate before accessing the pricing directory.'
+      ),
+    },
+    {
+      enabledKey: 'pelicanEnabled',
+      requireAuthKey: 'pelicanRequireAuth',
+      requireAuthDependsOn: 'pelicanEnabled',
+      title: t('Pelican test'),
+      description: t(
+        'Shared SVG animation benchmark gallery for text models.'
+      ),
+      requireAuthTitle: t('Require login to view pelican tests'),
+      requireAuthDescription: t(
+        'Visitors must authenticate before viewing pelican test results.'
       ),
     },
     {

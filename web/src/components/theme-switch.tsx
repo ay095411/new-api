@@ -16,63 +16,84 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Check, Moon, Sun } from 'lucide-react'
-import { useEffect } from 'react'
+import { Layers, Monitor, Moon, Sparkles, Sun } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
-import { cn } from '@/lib/utils'
 
 export function ThemeSwitch() {
   const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
-
-  /* Update theme-color meta tag
-   * when theme is updated */
-  useEffect(() => {
-    const themeColor = theme === 'dark' ? '#020817' : '#fff'
-    const metaThemeColor = document.querySelector("meta[name='theme-color']")
-    if (metaThemeColor) metaThemeColor.setAttribute('content', themeColor)
-  }, [theme])
+  const { customization, setPreset } = useThemeCustomization()
 
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         render={<Button variant='ghost' size='icon' className='h-9 w-9' />}
       >
-        <Sun className='size-[1.2rem] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90' />
-        <Moon className='absolute size-[1.2rem] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0' />
+        <Sun
+          aria-hidden
+          className='size-[1.2rem] scale-100 rotate-0 motion-safe:transition-all dark:scale-0 dark:-rotate-90'
+        />
+        <Moon
+          aria-hidden
+          className='absolute size-[1.2rem] scale-0 rotate-90 motion-safe:transition-all dark:scale-100 dark:rotate-0'
+        />
         <span className='sr-only'>{t('Toggle theme')}</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align='end'>
-        <DropdownMenuItem onClick={() => setTheme('light')}>
-          {t('Light')}{' '}
-          <Check
-            size={14}
-            className={cn('ms-auto', theme !== 'light' && 'hidden')}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme('dark')}>
-          {t('Dark')}
-          <Check
-            size={14}
-            className={cn('ms-auto', theme !== 'dark' && 'hidden')}
-          />
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setTheme('system')}>
-          {t('System')}
-          <Check
-            size={14}
-            className={cn('ms-auto', theme !== 'system' && 'hidden')}
-          />
-        </DropdownMenuItem>
+      <DropdownMenuContent
+        align='end'
+        className='min-w-44 **:data-[slot=dropdown-menu-radio-item]:min-h-9'
+      >
+        <DropdownMenuRadioGroup
+          aria-label={t('Theme')}
+          value={theme}
+          onValueChange={(value) => {
+            if (value === 'light' || value === 'dark' || value === 'system') {
+              setTheme(value)
+            }
+          }}
+        >
+          <DropdownMenuRadioItem value='light'>
+            <Sun aria-hidden />
+            {t('Light')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value='dark'>
+            <Moon aria-hidden />
+            {t('Dark')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value='system'>
+            <Monitor aria-hidden />
+            {t('System')}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup
+          aria-label={t('Select color preset')}
+          value={customization.preset}
+          onValueChange={(value) => {
+            if (value === 'default' || value === 'classic') setPreset(value)
+          }}
+        >
+          <DropdownMenuRadioItem value='default'>
+            <Sparkles aria-hidden />
+            {t('preset.default')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value='classic'>
+            <Layers aria-hidden />
+            {t('preset.classic')}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

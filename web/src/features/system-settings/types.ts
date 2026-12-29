@@ -150,6 +150,14 @@ export type SiteSettings = {
   ServerAddress: string
   TaskPublicAddress: string
   'general_setting.docs_link': string
+  'general_setting.canvas_link': string
+  'general_setting.top_notice_enabled': boolean
+  'general_setting.top_notice_text': string
+  'general_setting.top_notice_image': string
+  'general_setting.top_notice_qrcode': string
+  'general_setting.top_notice_contact_text': string
+  'general_setting.top_notice_dialog_title': string
+  'general_setting.top_notice_dialog_description': string
   'legal.user_agreement': string
   'legal.privacy_policy': string
   HeaderNavModules: string
@@ -274,6 +282,9 @@ export type BillingSettings = {
   QuotaForNewUser: number
   QuotaForInviter: number
   QuotaForInvitee: number
+  'general_setting.starlight_enabled': boolean
+  'general_setting.starlight_post_cny': number
+  'general_setting.starlight_likes_cny': number
   TopUpLink: string
   'quota_setting.enable_free_model_pre_consume': boolean
   'quota_setting.trust_quota_usd': number
@@ -307,6 +318,10 @@ export type BillingSettings = {
   DefaultUseAutoGroup: boolean
   'group_ratio_setting.group_special_usable_group': string
   PayAddress: string
+  'payment_setting.xunhu_enabled': boolean
+  'payment_setting.xunhu_fee_percent': number
+  'payment_setting.xunhu_app_id': string
+  XunhuSecretConfigured: boolean
   EpayId: string
   EpayKey: string
   Price: number

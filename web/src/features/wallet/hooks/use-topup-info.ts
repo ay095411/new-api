@@ -17,11 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useState, useEffect, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 
 import { handleServerError } from '@/lib/handle-server-error'
 
 import { getTopupInfo } from '../api'
+import { PAYMENT_TYPES } from '../constants'
 import {
+  getDefaultPaymentType,
   generatePresetAmounts,
   mergePresetAmounts,
   getMinTopupAmount,
@@ -166,6 +169,7 @@ function parseDiscountMap(data: unknown): Record<number, number> {
 }
 
 export function useTopupInfo() {
+  const { t } = useTranslation()
   const [topupInfo, setTopupInfo] = useState<TopupInfo | null>(null)
   const [presetAmounts, setPresetAmounts] = useState<PresetAmount[]>([])
   const [loading, setLoading] = useState(true)
@@ -186,6 +190,10 @@ export function useTopupInfo() {
         pay_methods: parsePaymentMethods(
           response.data.pay_methods,
           response.data.stripe_min_topup
+        ).map((method) =>
+          method.type === PAYMENT_TYPES.XUNHU
+            ? { ...method, name: t('Alipay') }
+            : method
         ),
         amount_options: parseAmountOptions(response.data.amount_options),
         discount: parseDiscountMap(response.data.discount),
@@ -197,9 +205,19 @@ export function useTopupInfo() {
 
       setTopupInfo(processedData)
 
-      if (processedData.amount_options.length > 0) {
+      const tokenUnit = processedData.xunhu_token_unit
+      const presets =
+        tokenUnit &&
+        getDefaultPaymentType(processedData) === PAYMENT_TYPES.XUNHU
+          ? processedData.amount_options.filter(
+              (value) =>
+                value >= getMinTopupAmount(processedData) &&
+                value % tokenUnit === 0
+            )
+          : processedData.amount_options
+      if (presets.length > 0) {
         const customPresets = mergePresetAmounts(
-          processedData.amount_options,
+          presets,
           processedData.discount || {}
         )
         setPresetAmounts(customPresets)
@@ -213,7 +231,7 @@ export function useTopupInfo() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [t])
 
   useEffect(() => {
     let cancelled = false

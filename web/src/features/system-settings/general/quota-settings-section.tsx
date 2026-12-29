@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { zodResolver } from '@hookform/resolvers/zod'
 import i18next from 'i18next'
-import type { ChangeEvent } from 'react'
+import type { BaseSyntheticEvent, ChangeEvent } from 'react'
 import type { Resolver } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import * as z from 'zod'
@@ -36,12 +36,15 @@ import {
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { formatQuota } from '@/lib/format'
+import { handleServerError } from '@/lib/handle-server-error'
 
 import { FormDirtyIndicator } from '../components/form-dirty-indicator'
 import { FormNavigationGuard } from '../components/form-navigation-guard'
 import {
+  SettingsControlGroup,
   SettingsForm,
   SettingsSwitchContent,
+  SettingsSwitchField,
   SettingsSwitchItem,
   SettingsFormGrid,
   SettingsFormGridItem,
@@ -51,11 +54,28 @@ import { SettingsSection } from '../components/settings-section'
 import { useSettingsForm } from '../hooks/use-settings-form'
 import { useUpdateOption } from '../hooks/use-update-option'
 
+const rewardError = {
+  error: () =>
+    i18next.t(
+      'Enter a reward from 0.01 to 10000 with up to two decimal places.'
+    ),
+}
+const rewardAmount = z.coerce
+  .number(rewardError)
+  .min(0.01, rewardError)
+  .max(10000, rewardError)
+  .multipleOf(0.01, rewardError)
+
 const quotaSchema = z.object({
   QuotaForNewUser: z.coerce.number().min(0),
   QuotaForInviter: z.coerce.number().min(0),
   QuotaForInvitee: z.coerce.number().min(0),
   TopUpLink: z.string(),
+  general_setting: z.object({
+    starlight_enabled: z.boolean(),
+    starlight_post_cny: rewardAmount,
+    starlight_likes_cny: rewardAmount,
+  }),
   quota_setting: z.object({
     enable_free_model_pre_consume: z.boolean(),
     trust_quota_usd: z.preprocess(
@@ -115,6 +135,9 @@ export function QuotaSettingsSection({
       },
     })
 
+  const save = (event?: BaseSyntheticEvent) =>
+    handleSubmit(event).catch(handleServerError)
+
   return (
     <SettingsSection title={t('Quota Settings')}>
       <FormNavigationGuard when={isDirty} />
@@ -130,13 +153,69 @@ export function QuotaSettingsSection({
       ) : null}
 
       <Form {...form}>
-        <SettingsForm onSubmit={handleSubmit}>
+        <SettingsForm onSubmit={save}>
           <SettingsPageFormActions
-            onSave={handleSubmit}
+            onSave={save}
             isSaving={updateOption.isPending || isSubmitting}
           />
           <FormDirtyIndicator isDirty={isDirty} />
           <SettingsFormGrid>
+            <SettingsControlGroup>
+              <FormField
+                control={form.control}
+                name='general_setting.starlight_enabled'
+                render={({ field }) => (
+                  <SettingsSwitchField
+                    controlId={field.name}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                    label={t('Starlight Rewards')}
+                    description={t(
+                      'Turning this off hides the homepage popup and stops the default signup and referral rewards. Any rewards you set explicitly still apply.'
+                    )}
+                  />
+                )}
+              />
+              <SettingsFormGrid>
+                {(
+                  [
+                    [
+                      'general_setting.starlight_post_cny',
+                      t('Reward for a post public for 8 hours (CNY)'),
+                    ],
+                    [
+                      'general_setting.starlight_likes_cny',
+                      t('Bonus per 10 likes (CNY)'),
+                    ],
+                  ] as const
+                ).map(([name, label]) => (
+                  <FormField
+                    key={name}
+                    control={form.control}
+                    name={name}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{label}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='number'
+                            min={0.01}
+                            max={10000}
+                            step={0.01}
+                            inputMode='decimal'
+                            disabled={isSubmitting}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ))}
+              </SettingsFormGrid>
+            </SettingsControlGroup>
+
             <FormField
               control={form.control}
               name='QuotaForNewUser'

@@ -17,7 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { api, getFreshAuthHeaders, type ApiRequestConfig } from '@/lib/api'
-import { createServerError } from '@/lib/server-error-message'
+import {
+  createServerError,
+  requireServerSuccess,
+} from '@/lib/server-error-message'
 
 import type { UsageLog } from './data/schema'
 import { buildQueryParams } from './lib/query-params'
@@ -29,6 +32,7 @@ import type {
   GetLogStatsResponse,
   GetMidjourneyLogsParams,
   GetTaskLogsParams,
+  ImageLogData,
   TaskArtifactsResponse,
   UserInfo,
 } from './types'
@@ -76,6 +80,14 @@ async function fetchLogStats<T>(
 
 export const getAllLogs = (params: GetLogsParams = {}) =>
   fetchLogs('/api/log', params, true)
+
+export async function getImageLog(requestId: string, userId: number) {
+  const response = await api.get<{
+    success: boolean
+    data: ImageLogData | null
+  }>(`/api/log/image/${encodeURIComponent(requestId)}?user_id=${userId}`)
+  return requireServerSuccess(response.data).data
+}
 
 export const getUserLogs = (
   params: Omit<GetLogsParams, 'username' | 'channel'> = {}

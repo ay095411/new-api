@@ -24,6 +24,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import type { UsageLog } from '../../data/schema'
 import type { LogOtherData } from '../../types'
 import { DetailsDialog } from '../dialogs/details-dialog'
+import { TaskDetailsDialog } from '../dialogs/task-details-dialog'
 
 const i18nKeys = {
   'Log Details': 'Log Details',
@@ -64,7 +65,11 @@ function makeLog(other: LogOtherData): UsageLog {
   }
 }
 
-function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
+function renderDetails(
+  other: LogOtherData,
+  promptTokens = 0,
+  isAdmin = false
+): QueryClient {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
@@ -80,7 +85,7 @@ function renderDetails(other: LogOtherData, promptTokens = 0): QueryClient {
     <QueryClientProvider client={queryClient}>
       <DetailsDialog
         log={{ ...makeLog(other), prompt_tokens: promptTokens }}
-        isAdmin={false}
+        isAdmin={isAdmin}
         isRoot={false}
         open
         onOpenChange={() => undefined}
@@ -94,19 +99,72 @@ function rowValue(label: string): string | null {
   return screen.getByText(label).nextElementSibling?.textContent ?? null
 }
 
-test('shows the recorded request and response models in log details', () => {
-  const queryClient = renderDetails({
+test('shows the recorded request and response models in log details for admins only', () => {
+  const other: LogOtherData = {
     response_model: {
       requested_model: 'requested-model',
       upstream_model: 'mapped-model',
       returned_model: 'unexpected-model',
     },
-  })
+  }
+  const userQueryClient = renderDetails(other, 0, false)
+  expect(screen.queryByText('Upstream Model')).toBeNull()
+  expect(screen.queryByText('mapped-model')).toBeNull()
+  userQueryClient.clear()
+
+  const adminQueryClient = renderDetails(other, 0, true)
   expect(screen.getByText('Response model: unexpected-model')).toBeVisible()
   expect(rowValue('Request Model')).toBe('requested-model')
   expect(rowValue('Upstream Model')).toBe('mapped-model')
   expect(screen.getByText('unexpected-model')).toBeVisible()
-  queryClient.clear()
+  adminQueryClient.clear()
+})
+
+test('hides upstream_model_name from regular users in task details dialog', () => {
+  const taskLog = {
+    id: 1,
+    created_at: 1,
+    updated_at: 1,
+    task_id: 'task-1',
+    platform: 'video',
+    user_id: 1,
+    group: 'default',
+    channel_id: 9,
+    quota: 100,
+    action: 'GENERATE',
+    status: 'SUCCESS',
+    fail_reason: '',
+    submit_time: 1,
+    start_time: 1,
+    finish_time: 2,
+    progress: '100%',
+    properties: {
+      origin_model_name: 'public-video',
+      upstream_model_name: 'secret-upstream-video',
+    },
+  }
+  const { rerender } = render(
+    <TaskDetailsDialog
+      log={taskLog}
+      isAdmin={false}
+      isRoot={false}
+      open
+      onOpenChange={() => undefined}
+    />
+  )
+  expect(screen.getByText('public-video')).toBeVisible()
+  expect(screen.queryByText('secret-upstream-video')).toBeNull()
+
+  rerender(
+    <TaskDetailsDialog
+      log={taskLog}
+      isAdmin
+      isRoot={false}
+      open
+      onOpenChange={() => undefined}
+    />
+  )
+  expect(screen.getByText('secret-upstream-video')).toBeVisible()
 })
 
 test('splits OpenAI cache writes into 30-minute and 12-hour rows with their prices', () => {

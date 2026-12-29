@@ -20,7 +20,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
 } from 'react'
@@ -85,19 +85,20 @@ export function ThemeProvider({
     resolveTheme(theme)
   )
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = window.document.documentElement
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
     const applyTheme = () => {
       const nextResolvedTheme = theme === 'system' ? getSystemTheme() : theme
-      root.classList.remove('light', 'dark')
-      root.classList.add(nextResolvedTheme)
+      root.classList.toggle('dark', nextResolvedTheme === 'dark')
+      root.classList.toggle('light', nextResolvedTheme === 'light')
       setResolvedTheme(nextResolvedTheme)
     }
 
     applyTheme()
 
+    if (theme !== 'system') return
     mediaQuery.addEventListener('change', applyTheme)
 
     return () => mediaQuery.removeEventListener('change', applyTheme)

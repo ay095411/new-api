@@ -29,3 +29,40 @@ export async function getPricing(): Promise<PricingData> {
   const res = await api.get('/api/pricing')
   return res.data
 }
+
+export interface PricingUpdate {
+  id: string
+  model_name: string
+  category: 'models' | 'prices'
+  publishDate: string
+  unit?: 'request' | 'image'
+  before?: number
+  after?: number
+}
+
+export async function getPricingUpdates() {
+  const res = await api.get<{ success: boolean; data: PricingUpdate[] }>(
+    '/api/pricing',
+    { params: { view: 'updates' } }
+  )
+  return res.data
+}
+
+export type ModelDocResponse = {
+  success: boolean
+  message?: string
+  data?: {
+    model_name: string
+    doc: string
+  }
+}
+
+// Fetch a single model's Markdown documentation on demand
+export async function getPricingModelDoc(
+  modelName: string
+): Promise<ModelDocResponse> {
+  const res = await api.get('/api/pricing/doc', {
+    params: { model: modelName },
+  })
+  return res.data
+}

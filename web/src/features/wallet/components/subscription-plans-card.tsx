@@ -61,7 +61,10 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 
+import { PAYMENT_TYPES } from '../constants'
+import { useXunhuPayment } from '../hooks/use-xunhu-payment'
 import type { PaymentMethod, TopupInfo } from '../types'
+import { XunhuPaymentDialog } from './dialogs/xunhu-payment-dialog'
 
 interface SubscriptionPlansCardProps {
   topupInfo: TopupInfo | null
@@ -72,7 +75,11 @@ interface SubscriptionPlansCardProps {
 
 function getEpayMethods(payMethods: PaymentMethod[] = []): PaymentMethod[] {
   return payMethods.filter(
-    (m) => m?.type && m.type !== 'stripe' && m.type !== 'creem'
+    (m) =>
+      m?.type &&
+      m.type !== 'stripe' &&
+      m.type !== 'creem' &&
+      m.type !== PAYMENT_TYPES.XUNHU
   )
 }
 
@@ -114,6 +121,7 @@ export function SubscriptionPlansCard({
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
 
+  const xunhu = useXunhuPayment()
   const [purchaseOpen, setPurchaseOpen] = useState(false)
   const [selectedPlan, setSelectedPlan] = useState<PlanRecord | null>(null)
 
@@ -192,7 +200,7 @@ export function SubscriptionPlansCard({
 
   const hasActive = activeSubscriptions.length > 0
   const hasAny = allSubscriptions.length > 0
-  const isAvailable = loading || plans.length > 0 || hasAny
+  const isAvailable = plans.length > 0 || hasAny
   const disablePref = !hasActive
   const isSubPref =
     billingPreference === 'subscription_first' ||
@@ -209,8 +217,8 @@ export function SubscriptionPlansCard({
   }, [allSubscriptions])
 
   useEffect(() => {
-    onAvailabilityChange?.(isAvailable)
-  }, [isAvailable, onAvailabilityChange])
+    if (!loading) onAvailabilityChange?.(isAvailable)
+  }, [loading, isAvailable, onAvailabilityChange])
 
   const planTitleMap = useMemo(() => {
     const map = new Map<number, string>()
@@ -266,16 +274,18 @@ export function SubscriptionPlansCard({
         icon={<Crown className='h-4 w-4' />}
         iconTone='warning'
         disableHoverEffect
-        contentClassName='space-y-4 sm:space-y-5'
+        className='wallet-subscriptions min-w-0'
+        headerClassName='wallet-panel-header'
+        contentClassName='@container space-y-4 sm:space-y-5'
       >
         {/* My subscriptions & billing preference */}
-        <div className='rounded-xl border p-3 sm:p-4'>
+        <div className='bg-muted/25 rounded-xl border p-3 wrap-anywhere sm:p-4'>
           <div className='flex flex-wrap items-center justify-between gap-2.5 sm:gap-3'>
             <div className='flex min-w-0 flex-wrap items-center gap-2'>
               <span className='text-sm font-medium'>
                 {t('My Subscriptions')}
               </span>
-              <span className='flex items-center gap-1.5 text-xs font-medium'>
+              <span className='flex flex-wrap items-center gap-1.5 text-xs font-medium'>
                 <span
                   className={cn(
                     'size-1.5 shrink-0 rounded-full',
@@ -336,7 +346,10 @@ export function SubscriptionPlansCard({
                 value={billingPreference}
                 onValueChange={(v) => v !== null && handlePreferenceChange(v)}
               >
-                <SelectTrigger className='h-8 flex-1 text-xs sm:w-[140px] sm:flex-none'>
+                <SelectTrigger
+                  aria-label={t('Billing Preference')}
+                  className='min-h-9 min-w-0 flex-1 text-xs whitespace-normal data-[size=default]:h-auto sm:w-44 sm:flex-none'
+                >
                   <SelectValue>
                     {getBillingPreferenceLabel(billingPreference, t)}
                   </SelectValue>
@@ -370,6 +383,8 @@ export function SubscriptionPlansCard({
                 variant='ghost'
                 size='icon'
                 className='h-8 w-8'
+                aria-label={t('Refresh')}
+                title={t('Refresh')}
                 onClick={handleRefresh}
                 disabled={refreshing}
               >
@@ -451,8 +466,8 @@ export function SubscriptionPlansCard({
                       key={subscription?.id}
                       className='bg-background rounded-md border p-3 text-xs'
                     >
-                      <div className='flex items-center justify-between'>
-                        <div className='flex items-center gap-2'>
+                      <div className='flex flex-wrap items-center justify-between gap-2'>
+                        <div className='flex min-w-0 flex-wrap items-center gap-2'>
                           <span className='font-medium'>
                             {planTitle
                               ? `${planTitle} · ${t('Subscription')} #${subscription?.id}`
@@ -524,7 +539,7 @@ export function SubscriptionPlansCard({
 
         {/* Available plans grid */}
         {plans.length > 0 ? (
-          <div className='grid grid-cols-1 gap-3 2xl:grid-cols-2 2xl:gap-4'>
+          <div className='grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3'>
             {plans.map((p, index) => {
               const plan = p?.plan
               if (!plan) return null
@@ -553,16 +568,19 @@ export function SubscriptionPlansCard({
                 <Card
                   key={plan.id}
                   data-card-hover='false'
-                  className={cn(isPopular && 'border-primary/70 shadow-sm')}
+                  className={cn(
+                    'wallet-plan min-w-0 py-0 wrap-anywhere',
+                    isPopular && 'ring-primary/50 shadow-sm'
+                  )}
                 >
                   <CardContent className='flex h-full flex-col p-3.5 sm:p-4'>
-                    <div className='mb-2 flex items-start justify-between gap-3'>
+                    <div className='mb-2 flex flex-wrap items-start justify-between gap-2'>
                       <div className='min-w-0'>
-                        <h4 className='truncate font-semibold'>
+                        <h4 className='font-semibold'>
                           {plan.title || t('Subscription Plans')}
                         </h4>
                         {plan.subtitle && (
-                          <p className='text-muted-foreground truncate text-xs'>
+                          <p className='text-muted-foreground mt-1 text-xs'>
                             {plan.subtitle}
                           </p>
                         )}
@@ -580,7 +598,7 @@ export function SubscriptionPlansCard({
                     </div>
 
                     <div className='py-2'>
-                      <span className='text-primary text-2xl font-bold'>
+                      <span className='text-primary text-2xl font-bold tabular-nums'>
                         ${price}
                       </span>
                     </div>
@@ -602,7 +620,11 @@ export function SubscriptionPlansCard({
                     {reached ? (
                       <Tooltip>
                         <TooltipTrigger render={<div />}>
-                          <Button variant='outline' className='w-full' disabled>
+                          <Button
+                            variant='outline'
+                            className='h-auto min-h-10 w-full whitespace-normal'
+                            disabled
+                          >
                             {t('Limit Reached')}
                           </Button>
                         </TooltipTrigger>
@@ -612,8 +634,11 @@ export function SubscriptionPlansCard({
                       </Tooltip>
                     ) : (
                       <Button
-                        variant='outline'
-                        className='w-full'
+                        variant={isPopular ? 'default' : 'outline'}
+                        className={cn(
+                          'h-auto min-h-10 w-full whitespace-normal',
+                          isPopular && 'sky-primary'
+                        )}
                         onClick={() => {
                           setSelectedPlan(p)
                           setPurchaseOpen(true)
@@ -634,7 +659,18 @@ export function SubscriptionPlansCard({
         )}
       </TitledCard>
 
+      {xunhu.checkout && (
+        <XunhuPaymentDialog
+          checkout={xunhu.checkout}
+          onClose={xunhu.close}
+          onPaid={() => {
+            void fetchSelfSubscription()
+            void onPurchaseSuccess?.()
+          }}
+        />
+      )}
       <SubscriptionPurchaseDialog
+        onXunhuPay={topupInfo?.enable_xunhu_topup ? xunhu.start : undefined}
         open={purchaseOpen}
         onOpenChange={(open) => {
           setPurchaseOpen(open)

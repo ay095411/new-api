@@ -16,32 +16,35 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { getLobeIcon } from '@/lib/lobe-icon'
+import type * as React from 'react'
+
+import { Badge } from '@/components/ui/badge'
+import { getModelTagPresentation } from '@/lib/model-card-tags'
 import { cn } from '@/lib/utils'
 
-interface IconCardProps {
-  iconName: string
-  size?: number
-  className?: string
+export interface ColoredTagBadgeProps extends Omit<
+  React.ComponentProps<typeof Badge>,
+  'variant'
+> {
+  label: string
+  color?: string
 }
 
-/**
- * Reusable icon card component with glass morphism effect
- */
-export function IconCard({ iconName, size = 32, className }: IconCardProps) {
+export function ColoredTagBadge(props: ColoredTagBadgeProps) {
+  const { label, color, className, style, ...rest } = props
+  const presentation = getModelTagPresentation(color)
   return (
-    <div
+    <Badge
+      variant='outline'
       className={cn(
-        'glass-morphism group/card border-border/50 dark:border-border/20',
-        'relative overflow-hidden rounded-2xl border p-5',
-        'transition-all duration-500 hover:scale-105',
+        'h-auto max-w-full rounded-sm px-1.5 py-0.5 text-[11px] leading-4 font-medium wrap-anywhere whitespace-normal',
+        presentation.className,
         className
       )}
+      style={{ ...presentation.style, ...style }}
+      {...rest}
     >
-      <div className='absolute -top-8 left-1/2 h-16 w-32 -translate-x-1/2 rounded-full bg-radial from-amber-500/10 to-amber-500/0 opacity-0 blur-xl transition-opacity duration-500 group-hover/card:opacity-100' />
-      <div className='relative flex items-center justify-center'>
-        {getLobeIcon(iconName, size)}
-      </div>
-    </div>
+      {label}
+    </Badge>
   )
 }

@@ -27,7 +27,6 @@ const seriesSchema = "dbcd0a3c01b55203"
 // MaxRecentModels bounds the historical lookups made by one summary request.
 const MaxRecentModels = 50
 const recentSuccessSampleLimit = 24
-const recentSuccessHistoryHours = 7 * 24
 
 func Init() {
 	go flushLoop()
@@ -161,10 +160,73 @@ func Query(params QueryParams) (QueryResult, error) {
 	startTs, endTs := queryWindow(time.Now(), params.Hours)
 	allowedGroups := allowedGroupSet(params.AllowedGroups)
 
-	merged := map[bucketKey]counters{}
-	rows, err := model.GetPerfMetrics(params.Model, params.Group, startTs, endTs)
+	merged, err := loadModelMetricsRange(params.Model, params.Group, allowedGroups, startTs, endTs)
 	if err != nil {
 		return QueryResult{}, err
+	}
+
+	if len(merged) == 0 {
+		fallbackGroups := params.AllowedGroups
+		if params.Group != "" {
+			if allowedGroups != nil {
+				if _, ok := allowedGroups[params.Group]; !ok {
+					result := buildQueryResult(params.Model, merged)
+					result.WindowStart, result.WindowEnd = startTs, endTs
+					return result, nil
+				}
+			}
+			fallbackGroups = []string{params.Group}
+		}
+		recentBuckets, err := model.GetRecentPerfMetricSuccessBuckets(params.Model, 0, endTs, fallbackGroups, recentSuccessSampleLimit)
+		if err != nil {
+			return QueryResult{}, err
+		}
+		var fallbackStartTs int64
+		for _, bucket := range recentBuckets {
+			if fallbackStartTs == 0 || bucket.BucketTs < fallbackStartTs {
+				fallbackStartTs = bucket.BucketTs
+			}
+		}
+		hotBuckets.Range(func(key, value any) bool {
+			k := key.(bucketKey)
+			if k.model != params.Model || k.bucketTs > endTs {
+				return true
+			}
+			if params.Group != "" && k.group != params.Group {
+				return true
+			}
+			if allowedGroups != nil {
+				if _, ok := allowedGroups[k.group]; !ok {
+					return true
+				}
+			}
+			if value.(*atomicBucket).snapshot().requestCount == 0 {
+				return true
+			}
+			if fallbackStartTs == 0 || k.bucketTs < fallbackStartTs {
+				fallbackStartTs = k.bucketTs
+			}
+			return true
+		})
+		if fallbackStartTs > 0 {
+			merged, err = loadModelMetricsRange(params.Model, params.Group, allowedGroups, fallbackStartTs, endTs)
+			if err != nil {
+				return QueryResult{}, err
+			}
+			startTs = fallbackStartTs
+		}
+	}
+
+	result := buildQueryResult(params.Model, merged)
+	result.WindowStart, result.WindowEnd = startTs, endTs
+	return result, nil
+}
+
+func loadModelMetricsRange(modelName string, group string, allowedGroups map[string]struct{}, startTs int64, endTs int64) (map[bucketKey]counters, error) {
+	merged := map[bucketKey]counters{}
+	rows, err := model.GetPerfMetrics(modelName, group, startTs, endTs)
+	if err != nil {
+		return nil, err
 	}
 	for _, row := range rows {
 		if allowedGroups != nil {
@@ -189,10 +251,10 @@ func Query(params QueryParams) (QueryResult, error) {
 
 	hotBuckets.Range(func(key, value any) bool {
 		k := key.(bucketKey)
-		if k.model != params.Model || k.bucketTs < startTs || k.bucketTs > endTs {
+		if k.model != modelName || k.bucketTs < startTs || k.bucketTs > endTs {
 			return true
 		}
-		if params.Group != "" && k.group != params.Group {
+		if group != "" && k.group != group {
 			return true
 		}
 		if allowedGroups != nil {
@@ -203,10 +265,7 @@ func Query(params QueryParams) (QueryResult, error) {
 		mergeCounters(merged, k, value.(*atomicBucket).snapshot())
 		return true
 	})
-
-	result := buildQueryResult(params.Model, merged)
-	result.WindowStart, result.WindowEnd = startTs, endTs
-	return result, nil
+	return merged, nil
 }
 
 func QuerySummaryAll(hours int, groups []string, recentModels ...string) (SummaryAllResult, error) {
@@ -215,7 +274,6 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 	}
 	now := time.Now()
 	startTs, endTs := queryWindow(now, hours)
-	recentStartTs, _ := queryWindow(now, recentSuccessHistoryHours)
 	allowedGroups := allowedGroupSet(groups)
 	queryStartTs := startTs
 
@@ -228,7 +286,7 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 			continue
 		}
 		recentBuckets[name] = map[int64]counters{}
-		buckets, err := model.GetRecentPerfMetricSuccessBuckets(name, recentStartTs, endTs, groups, recentSuccessSampleLimit)
+		buckets, err := model.GetRecentPerfMetricSuccessBuckets(name, 0, endTs, groups, recentSuccessSampleLimit)
 		if err != nil {
 			return SummaryAllResult{}, err
 		}
@@ -272,7 +330,7 @@ func QuerySummaryAll(hours int, groups []string, recentModels ...string) (Summar
 		if snap.requestCount == 0 {
 			return true
 		}
-		if _, requested := recentBuckets[k.model]; requested && k.bucketTs >= recentStartTs {
+		if _, requested := recentBuckets[k.model]; requested {
 			mergeModelBucket(recentBuckets, k.model, k.bucketTs, snap)
 		}
 		if k.bucketTs < queryStartTs {

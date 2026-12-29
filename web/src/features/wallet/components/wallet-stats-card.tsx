@@ -16,84 +16,117 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Activity, BarChart3, WalletCards } from 'lucide-react'
+import { Activity, BarChart3, RefreshCw, WalletCards } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { IconBadge, type IconBadgeTone } from '@/components/ui/icon-badge'
+import { ErrorState } from '@/components/error-state'
+import { Button } from '@/components/ui/button'
+import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { formatQuota } from '@/lib/format'
+import { toIntlLocale } from '@/i18n/languages'
+import { formatNumber, formatQuota } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 import type { UserWalletData } from '../types'
 
 interface WalletStatsCardProps {
   user: UserWalletData | null
-  loading?: boolean
+  loading: boolean
+  onRefresh: () => void
 }
 
 export function WalletStatsCard(props: WalletStatsCardProps) {
-  const { t } = useTranslation()
-  if (props.loading) {
+  const { t, i18n } = useTranslation()
+  const user = props.user
+  if (!props.loading && !user) {
     return (
-      <div className='grid grid-cols-3 divide-x rounded-lg border'>
-        {['balance', 'usage', 'requests'].map((key) => (
-          <div key={key} className='min-w-0 px-2.5 py-2.5 sm:px-5 sm:py-4'>
-            <Skeleton className='h-3.5 w-full' />
-            <Skeleton className='mt-2 h-6 w-full sm:h-7' />
-            <Skeleton className='mt-1.5 hidden h-3.5 w-24 md:block' />
-          </div>
-        ))}
-      </div>
+      <ErrorState
+        className='bg-card min-h-36 gap-2 rounded-xl border py-4'
+        title={t('Failed to load balance')}
+        onRetry={props.onRefresh}
+      />
     )
   }
 
-  const stats: {
-    label: string
-    value: string
-    description: string
-    icon: typeof WalletCards
-    tone: IconBadgeTone
-  }[] = [
-    {
-      label: t('Current Balance'),
-      value: formatQuota(props.user?.quota ?? 0),
-      description: t('Remaining quota'),
-      icon: WalletCards,
-      tone: 'success',
-    },
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
+  const balance = user && formatQuota(user.quota)
+  const stats = [
     {
       label: t('Total Usage'),
-      value: formatQuota(props.user?.used_quota ?? 0),
-      description: t('Total consumed quota'),
+      value: user && formatQuota(user.used_quota),
       icon: BarChart3,
       tone: 'info',
     },
     {
       label: t('API Requests'),
-      value: (props.user?.request_count ?? 0).toLocaleString(),
-      description: t('Total requests made'),
+      value: user && formatNumber(user.request_count, locale),
       icon: Activity,
       tone: 'chart-4',
     },
-  ]
+  ] as const
 
   return (
-    <div className='grid grid-cols-3 divide-x rounded-lg border'>
+    <div
+      className='wallet-overview bg-card grid grid-cols-2 items-center gap-y-3 overflow-hidden rounded-xl border px-4 py-3 wrap-anywhere sm:grid-cols-[1.35fr_1fr_1fr] sm:px-6 sm:py-5'
+      aria-busy={props.loading}
+    >
+      <div
+        role='group'
+        aria-label={t('Current Balance')}
+        className='col-span-2 min-w-0 sm:col-span-1 sm:pr-4'
+      >
+        <div className='flex items-center gap-2 text-sm font-medium'>
+          <IconBadge tone='success' size='stat'>
+            <WalletCards aria-hidden />
+          </IconBadge>
+          {t('Current Balance')}
+          <Button
+            variant='ghost'
+            size='icon'
+            className='text-muted-foreground rounded-full'
+            onClick={props.onRefresh}
+            disabled={props.loading}
+            aria-label={t('Refresh balance')}
+            title={t('Refresh balance')}
+          >
+            <RefreshCw
+              aria-hidden
+              className={props.loading ? 'motion-safe:animate-spin' : ''}
+            />
+          </Button>
+        </div>
+        <div
+          className={cn(
+            'mt-1 font-bold tracking-tight wrap-anywhere tabular-nums',
+            balance && balance.length > 9
+              ? 'max-sm:text-xl sm:text-2xl'
+              : 'text-3xl sm:text-4xl'
+          )}
+          aria-live='polite'
+        >
+          {user ? balance : <Skeleton className='h-9 w-32 max-w-full' />}
+        </div>
+      </div>
       {stats.map((item) => (
-        <div key={item.label} className='min-w-0 px-2.5 py-2.5 sm:px-5 sm:py-4'>
-          <div className='flex items-center gap-1.5 sm:gap-2.5'>
+        <div
+          key={item.label}
+          className='min-w-0 self-stretch last:border-l last:pl-3 sm:self-center sm:border-l sm:px-4'
+        >
+          <div className='text-muted-foreground flex items-center gap-1.5 text-xs font-medium sm:text-sm'>
             <IconBadge tone={item.tone} size='stat'>
-              <item.icon />
+              <item.icon aria-hidden />
             </IconBadge>
-            <div className='text-muted-foreground truncate text-[11px] font-medium tracking-wider uppercase sm:text-xs'>
-              {item.label}
-            </div>
+            {item.label}
           </div>
-
-          <div className='text-foreground mt-1.5 font-mono text-sm font-bold tracking-tight break-all tabular-nums sm:mt-2.5 sm:text-2xl'>
-            {item.value}
-          </div>
-          <div className='text-muted-foreground/60 mt-1 hidden text-xs md:block'>
-            {item.description}
+          <div
+            className={cn(
+              'mt-1 font-semibold tracking-tight wrap-anywhere tabular-nums',
+              item.value && item.value.length > 10
+                ? 'text-sm sm:text-base'
+                : 'text-lg sm:text-2xl'
+            )}
+          >
+            {user ? item.value : <Skeleton className='h-7 w-24 max-w-full' />}
           </div>
         </div>
       ))}

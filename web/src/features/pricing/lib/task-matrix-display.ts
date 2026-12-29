@@ -62,9 +62,15 @@ export function getTaskMatrixDisplayTiers(
  */
 export function getTaskPricingDisplayTiers(
   expression: string | null | undefined,
-  schema: BillingUsageSchema | null | undefined
+  schema: BillingUsageSchema | null | undefined,
+  configuredResolutions?: readonly string[]
 ): ParsedTaskTier[] {
-  const tiers = readTaskPricingTiers(expression, schema)
+  const tiers = filterConfiguredResolutionTiers(
+    readTaskPricingTiers(expression, schema),
+    expression,
+    schema,
+    configuredResolutions
+  )
   const pricedFields = new Set(
     tiers.flatMap((tier) =>
       Object.keys(tier.unitPrices).filter((field) => tier.unitPrices[field] > 0)
@@ -79,6 +85,71 @@ export function getTaskPricingDisplayTiers(
       )
     ),
   }))
+}
+
+/**
+ * When a model declares its supported resolutions in card specs, restrict
+ * detail pricing rows to those resolutions so shared plugin schemas do not
+ * advertise unsupported resolutions.
+ */
+function filterConfiguredResolutionTiers(
+  tiers: ParsedTaskTier[],
+  expression: string | null | undefined,
+  schema: BillingUsageSchema | null | undefined,
+  configuredResolutions: readonly string[] | undefined
+): ParsedTaskTier[] {
+  if (!schema?.resolution?.enum?.length || !configuredResolutions?.length) {
+    return tiers
+  }
+  const selectedOrder = [
+    ...new Set(
+      configuredResolutions
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean)
+    ),
+  ]
+  if (selectedOrder.length === 0) return tiers
+  const selected = new Set(selectedOrder)
+
+  const matrixTiers = getTaskMatrixDisplayTiers(expression, schema)
+  const source =
+    matrixTiers &&
+    matrixTiers.some((tier) =>
+      tier.conditions.some((cond) => cond.field === 'resolution')
+    )
+      ? matrixTiers
+      : tiers
+  const hasResolutionCondition = source.some((tier) =>
+    tier.conditions.some((cond) => cond.field === 'resolution')
+  )
+  if (!hasResolutionCondition) return tiers
+
+  const filtered = source.filter((tier) => {
+    const resolutionCond = tier.conditions.find(
+      (cond) => cond.field === 'resolution'
+    )
+    if (!resolutionCond) return false
+    return selected.has(resolutionCond.value.toLowerCase())
+  })
+  if (filtered.length === 0) return tiers
+
+  const orderIndex = new Map(
+    selectedOrder.map((value, index) => [value, index])
+  )
+  return [...filtered].sort((left, right) => {
+    const leftRes =
+      left.conditions
+        .find((cond) => cond.field === 'resolution')
+        ?.value.toLowerCase() ?? ''
+    const rightRes =
+      right.conditions
+        .find((cond) => cond.field === 'resolution')
+        ?.value.toLowerCase() ?? ''
+    return (
+      (orderIndex.get(leftRes) ?? Number.MAX_SAFE_INTEGER) -
+      (orderIndex.get(rightRes) ?? Number.MAX_SAFE_INTEGER)
+    )
+  })
 }
 
 /** Display explicit conditions for a fallback only when its complement is unique.

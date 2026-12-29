@@ -16,8 +16,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { ArrowUpDown, Check, Filter } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { ArrowUpDown, Check, Filter, Sparkles, X } from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { DataTableViewModeToggle } from '@/components/data-table'
@@ -47,11 +47,20 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 
 import {
-  getSortLabels,
+  ENDPOINT_TYPES,
+  FILTER_ALL,
+  MODALITIES,
   MODEL_ORDER_SORTS,
+  QUOTA_TYPES,
+  getEndpointTypeLabels,
+  getModalityLabels,
+  getQuotaTypeLabels,
+  getSortLabels,
+  type ModalityFilterOption,
   type SortOption,
   type ViewMode,
 } from '../constants'
+import { filterByModality, parseTags } from '../lib/filters'
 import type { PricingModel, PricingVendor, TokenUnit } from '../types'
 import { PricingSidebar } from './pricing-sidebar'
 
@@ -66,6 +75,8 @@ export interface PricingToolbarProps {
   onRechargePriceChange: (value: boolean) => void
   viewMode: ViewMode
   onViewModeChange: (value: ViewMode) => void
+  modalityFilter?: ModalityFilterOption
+  onModalityChange?: (value: ModalityFilterOption) => void
   quotaTypeFilter: string
   endpointTypeFilter: string
   vendorFilter: string
@@ -86,10 +97,15 @@ export interface PricingToolbarProps {
   onClearFilters: () => void
 }
 
+const MAX_QUICK_TAGS = 10
+
 export function PricingToolbar(props: PricingToolbarProps) {
   const { t } = useTranslation()
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const sortLabels = getSortLabels(t)
+  const modalityLabels = getModalityLabels(t)
+  const modalityFilter = props.modalityFilter ?? MODALITIES.ALL
+
   const sortEntries = Object.entries(sortLabels)
   const sortGroups = [
     {
@@ -102,8 +118,93 @@ export function PricingToolbar(props: PricingToolbarProps) {
     },
   ]
 
+  const quickTags = useMemo(() => {
+    const scoped = filterByModality(props.models, modalityFilter)
+    const freq = new Map<string, { label: string; count: number }>()
+    for (const model of scoped) {
+      for (const raw of parseTags(model.tags)) {
+        const key = raw.toLowerCase()
+        const existing = freq.get(key)
+        if (existing) {
+          existing.count++
+        } else {
+          freq.set(key, { label: raw, count: 1 })
+        }
+      }
+    }
+    return [...freq.entries()]
+      .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))
+      .slice(0, MAX_QUICK_TAGS)
+      .map(([key, item]) => ({
+        value: key,
+        label: item.label,
+        count: item.count,
+      }))
+  }, [props.models, modalityFilter])
+
+  // Each applied filter becomes a chip, so the current scope stays visible and
+  // any single condition can be dropped without reopening the filter panel.
+  const activeChips: {
+    key: string
+    label: string
+    value: string
+    clear: () => void
+  }[] = []
+  if (modalityFilter !== MODALITIES.ALL && props.onModalityChange) {
+    activeChips.push({
+      key: 'modality',
+      label: t('Modality'),
+      value: modalityLabels[modalityFilter],
+      clear: () => props.onModalityChange?.(MODALITIES.ALL),
+    })
+  }
+  if (props.groupFilter !== FILTER_ALL) {
+    activeChips.push({
+      key: 'group',
+      label: t('Groups'),
+      value: props.groupFilter,
+      clear: () => props.onGroupChange(FILTER_ALL),
+    })
+  }
+  if (props.vendorFilter !== FILTER_ALL) {
+    activeChips.push({
+      key: 'vendor',
+      label: t('Vendor'),
+      value: props.vendorFilter,
+      clear: () => props.onVendorChange(FILTER_ALL),
+    })
+  }
+  if (props.tagFilter !== FILTER_ALL) {
+    activeChips.push({
+      key: 'tag',
+      label: t('Tag'),
+      value: props.tagFilter,
+      clear: () => props.onTagChange(FILTER_ALL),
+    })
+  }
+  if (props.quotaTypeFilter !== QUOTA_TYPES.ALL) {
+    activeChips.push({
+      key: 'quota',
+      label: t('Pricing Type'),
+      value: (getQuotaTypeLabels(t) as Record<string, string>)[
+        props.quotaTypeFilter
+      ],
+      clear: () => props.onQuotaTypeChange(QUOTA_TYPES.ALL),
+    })
+  }
+  if (props.endpointTypeFilter !== ENDPOINT_TYPES.ALL) {
+    activeChips.push({
+      key: 'endpoint',
+      label: t('Endpoint Type'),
+      value: (getEndpointTypeLabels(t) as Record<string, string>)[
+        props.endpointTypeFilter
+      ],
+      clear: () => props.onEndpointTypeChange(ENDPOINT_TYPES.ALL),
+    })
+  }
+
   return (
-    <div className='bg-card rounded-xl border p-3'>
+    <div className='bg-card/90 ring-foreground/10 rounded-xl p-3 shadow-xs ring-1 backdrop-blur-xs'>
       <div className='flex flex-wrap items-center justify-between gap-3'>
         <div className='flex items-center gap-2'>
           <Button
@@ -123,13 +224,13 @@ export function PricingToolbar(props: PricingToolbarProps) {
           </Button>
 
           <div className='text-muted-foreground flex items-baseline gap-1 text-sm'>
-            <span className='text-foreground font-semibold tabular-nums'>
+            <span className='text-foreground font-mono font-semibold tabular-nums'>
               {props.filteredCount.toLocaleString()}
             </span>
             <span>{props.filteredCount === 1 ? t('model') : t('models')}</span>
             {props.totalCount != null &&
               props.filteredCount !== props.totalCount && (
-                <span className='text-muted-foreground/60 text-xs'>
+                <span className='text-muted-foreground/60 font-mono text-xs tabular-nums'>
                   / {props.totalCount.toLocaleString()}
                 </span>
               )}
@@ -213,6 +314,85 @@ export function PricingToolbar(props: PricingToolbarProps) {
         </div>
       </div>
 
+      {quickTags.length > 0 && (
+        <div
+          aria-label={t('Quick filters')}
+          className='border-border/50 mt-2.5 flex items-center gap-1.5 overflow-x-auto border-t pt-2.5 pb-0.5'
+        >
+          <span className='text-muted-foreground inline-flex shrink-0 items-center gap-1 text-[11px] font-medium'>
+            <Sparkles className='size-3 opacity-70' />
+            {t('Quick filters')}
+          </span>
+          <button
+            type='button'
+            onClick={() => props.onTagChange(FILTER_ALL)}
+            aria-pressed={props.tagFilter === FILTER_ALL}
+            className={cn(
+              'shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+              props.tagFilter === FILTER_ALL
+                ? 'border-primary/40 bg-primary/12 text-primary'
+                : 'border-border/70 bg-background/60 text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {t('All')}
+          </button>
+          {quickTags.map((tag) => {
+            const active =
+              props.tagFilter.toLowerCase() === tag.value.toLowerCase()
+            return (
+              <button
+                key={tag.value}
+                type='button'
+                onClick={() =>
+                  props.onTagChange(active ? FILTER_ALL : tag.value)
+                }
+                aria-pressed={active}
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+                  active
+                    ? 'border-primary/40 bg-primary/12 text-primary'
+                    : 'border-border/70 bg-background/60 text-muted-foreground hover:border-border hover:text-foreground'
+                )}
+              >
+                <span>{tag.label}</span>
+                <span className='font-mono text-[10px] opacity-65 tabular-nums'>
+                  {tag.count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {activeChips.length > 0 && (
+        <div className='border-border/60 mt-2.5 flex flex-wrap items-center gap-1.5 border-t pt-2.5'>
+          {activeChips.map((chip) => (
+            <button
+              key={chip.key}
+              type='button'
+              onClick={chip.clear}
+              title={`${chip.label}: ${chip.value}`}
+              aria-label={`${chip.label}: ${chip.value} · ${t('Remove')}`}
+              className='bg-primary/10 text-primary hover:bg-primary/15 group/chip inline-flex max-w-56 items-center gap-1 rounded-full py-0.5 pr-1 pl-2 text-xs font-medium transition-colors'
+            >
+              <span className='truncate'>
+                {chip.label}: {chip.value}
+              </span>
+              <X className='size-3 shrink-0 opacity-60 transition-opacity group-hover/chip:opacity-100' />
+            </button>
+          ))}
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            onClick={props.onClearFilters}
+            className='text-muted-foreground h-6 px-2 text-xs'
+          >
+            {t('Clear all filters')}
+          </Button>
+        </div>
+      )}
+
       <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
         <SheetContent
           side='left'
@@ -221,11 +401,13 @@ export function PricingToolbar(props: PricingToolbarProps) {
           <SheetHeader className={sideDrawerHeaderClassName()}>
             <SheetTitle>{t('Filter')}</SheetTitle>
             <SheetDescription>
-              {t('Filter models by provider, group, type, endpoint, and tags.')}
+              {t('Refine models by modality, vendor, and group.')}
             </SheetDescription>
           </SheetHeader>
           <div className={sideDrawerFormClassName('gap-0')}>
             <PricingSidebar
+              modalityFilter={props.modalityFilter}
+              onModalityChange={props.onModalityChange}
               quotaTypeFilter={props.quotaTypeFilter}
               endpointTypeFilter={props.endpointTypeFilter}
               vendorFilter={props.vendorFilter}
@@ -243,7 +425,7 @@ export function PricingToolbar(props: PricingToolbarProps) {
               models={props.models}
               hasActiveFilters={props.hasActiveFilters}
               onClearFilters={props.onClearFilters}
-              className='border-0 bg-transparent p-0 shadow-none'
+              className='border-0 bg-transparent p-0 shadow-none ring-0'
             />
           </div>
         </SheetContent>

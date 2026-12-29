@@ -1,3 +1,5 @@
+import type { TFunction } from 'i18next'
+
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,7 +18,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import type { TFunction } from 'i18next'
+import { formatLocalCurrencyAmount } from '@/lib/currency'
 
 import { DEFAULT_DISCOUNT_RATE } from '../constants'
 
@@ -81,11 +83,17 @@ export function calculatePresetPricing(
   presetValue: number,
   priceRatio: number,
   discount: number,
-  usdExchangeRate: number = 1
+  usdExchangeRate: number = 1,
+  feePercent = 0
 ) {
   const originalPrice = presetValue * priceRatio
-  const actualPrice = originalPrice * discount
-  const savedAmount = originalPrice - actualPrice
+  const subtotal = originalPrice * discount
+  const savedAmount = originalPrice - subtotal
+  // Preset previews use whole cents and basis points. Checkout always uses
+  // the total quoted by the server for the selected amount.
+  const cents = Math.round((subtotal + Number.EPSILON * subtotal) * 100)
+  const feeCents = Math.round((cents * Math.round(feePercent * 100)) / 10000)
+  const actualPrice = feePercent > 0 ? (cents + feeCents) / 100 : subtotal
   const hasDiscount = discount < 1.0
   const displayValue = presetValue * usdExchangeRate
 
@@ -96,4 +104,13 @@ export function calculatePresetPricing(
     savedAmount,
     hasDiscount,
   }
+}
+
+export function formatXunhuAmount(amount: number) {
+  return `¥ ${formatLocalCurrencyAmount(amount, {
+    digitsLarge: 2,
+    digitsSmall: 2,
+    abbreviate: false,
+    showSymbol: false,
+  })}`
 }

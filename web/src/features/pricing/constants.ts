@@ -65,6 +65,32 @@ export function getSortLabels(t: TFunction): Record<SortOption, string> {
 /** Filter values */
 export const FILTER_ALL = 'all'
 
+/** Modality filter options */
+export const MODALITIES = {
+  ALL: 'all',
+  TEXT: 'text',
+  IMAGE: 'image',
+  VIDEO: 'video',
+  AUDIO: 'audio',
+  EMBEDDING: 'embedding',
+} as const
+
+export type ModalityFilterOption = (typeof MODALITIES)[keyof typeof MODALITIES]
+
+/** Modality labels */
+export function getModalityLabels(
+  t: TFunction
+): Record<ModalityFilterOption, string> {
+  return {
+    [MODALITIES.ALL]: t('All Models'),
+    [MODALITIES.TEXT]: t('Text & Chat'),
+    [MODALITIES.IMAGE]: t('Image Generation'),
+    [MODALITIES.VIDEO]: t('Video Generation'),
+    [MODALITIES.AUDIO]: t('Audio & Speech'),
+    [MODALITIES.EMBEDDING]: t('Embeddings & Rerank'),
+  }
+}
+
 /** Quota type options */
 export const QUOTA_TYPES = {
   ALL: 'all',

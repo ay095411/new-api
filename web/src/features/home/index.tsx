@@ -22,19 +22,41 @@ import { useTranslation } from 'react-i18next'
 import { PublicLayout } from '@/components/layout'
 import { Footer } from '@/components/layout/components/footer'
 import { RichContent } from '@/components/rich-content'
+import { SkipToMain } from '@/components/skip-to-main'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useThemeCustomization } from '@/context/theme-customization-provider'
 import { useTheme } from '@/context/theme-provider'
 import { isLikelyHtml } from '@/lib/content-format'
 import { useAuthStore } from '@/stores/auth-store'
 
-import { CTA, Features, Hero, HowItWorks, Stats } from './components'
+import {
+  CTA,
+  FeaturedModels,
+  Features,
+  Hero,
+  HowItWorks,
+  Stats,
+} from './components'
+import { SkyHero } from './components/sections/sky-hero'
+import { StarlightDialog } from './components/starlight-dialog'
 import { useHomePageContent } from './hooks'
 
 export function Home() {
+  return (
+    <>
+      <HomeContent />
+      <StarlightDialog />
+    </>
+  )
+}
+
+function HomeContent() {
   const { i18n, t } = useTranslation()
   const iframeRef = useRef<HTMLIFrameElement>(null)
   const { resolvedTheme } = useTheme()
-  const { auth } = useAuthStore()
-  const isAuthenticated = !!auth.user
+  const { customization } = useThemeCustomization()
+  const showSky = customization.preset === 'default'
+  const isAuthenticated = useAuthStore((state) => Boolean(state.auth.user))
   const { content, isLoaded, isUrl } = useHomePageContent()
 
   const syncIframePreferences = useCallback(() => {
@@ -59,10 +81,43 @@ export function Home() {
   }, [isUrl, syncIframePreferences])
 
   if (!isLoaded) {
+    if (showSky) {
+      return (
+        <PublicLayout showMainContainer={false}>
+          <main
+            aria-busy='true'
+            aria-label={t('Loading...')}
+            className='sky-hero'
+          >
+            <div className='sky-hero-copy mx-auto max-w-6xl'>
+              <Skeleton className='h-14 w-2/3 max-w-sm' />
+              <Skeleton className='mt-4 h-5 w-3/4 max-w-md' />
+              <Skeleton className='mt-7 h-11 w-40 rounded-full' />
+            </div>
+          </main>
+        </PublicLayout>
+      )
+    }
     return (
       <PublicLayout showMainContainer={false}>
-        <main className='flex min-h-screen items-center justify-center'>
-          <div className='text-muted-foreground'>{t('Loading...')}</div>
+        <main
+          aria-busy='true'
+          aria-label={t('Loading...')}
+          className='mx-auto min-h-screen max-w-6xl px-5 pt-[calc(5.25rem+var(--top-notice-height,0px))]'
+        >
+          <div className='grid grid-cols-1 items-center gap-9 lg:grid-cols-[minmax(0,1.02fr)_minmax(0,0.98fr)] lg:gap-10'>
+            <div className='flex flex-col items-center lg:items-start'>
+              <Skeleton className='mb-5 h-7 w-64 rounded-full' />
+              <Skeleton className='h-12 w-full max-w-md' />
+              <Skeleton className='mt-3 h-12 w-3/4 max-w-sm' />
+              <Skeleton className='mt-5 h-5 w-full max-w-lg' />
+              <div className='mt-7 flex gap-3'>
+                <Skeleton className='h-11 w-36 rounded-full' />
+                <Skeleton className='h-11 w-44 rounded-full' />
+              </div>
+            </div>
+            <Skeleton className='h-[300px] w-full rounded-2xl' />
+          </div>
         </main>
       </PublicLayout>
     )
@@ -121,13 +176,27 @@ export function Home() {
   }
 
   return (
-    <PublicLayout showMainContainer={false}>
-      <Hero isAuthenticated={isAuthenticated} />
-      <Stats />
-      <Features />
-      <HowItWorks />
-      <CTA isAuthenticated={isAuthenticated} />
-      <Footer />
-    </PublicLayout>
+    <>
+      <SkipToMain />
+      <PublicLayout showMainContainer={false}>
+        <main id='content' tabIndex={-1} className='outline-none'>
+          {showSky ? (
+            <SkyHero isAuthenticated={isAuthenticated} />
+          ) : (
+            <Hero isAuthenticated={isAuthenticated} />
+          )}
+          <FeaturedModels />
+          {showSky && (
+            <div className='mx-auto max-w-[74.5rem] px-5 pt-8'>
+              <Stats />
+            </div>
+          )}
+          <Features />
+          <HowItWorks isAuthenticated={isAuthenticated} />
+          <CTA isAuthenticated={isAuthenticated} />
+        </main>
+        <Footer />
+      </PublicLayout>
+    </>
   )
 }

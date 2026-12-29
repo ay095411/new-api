@@ -20,6 +20,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
+import { EmptyState } from '../components/empty-state'
 import { PricingSidebar } from '../components/pricing-sidebar'
 import {
   PricingToolbar,
@@ -27,6 +28,28 @@ import {
 } from '../components/pricing-toolbar'
 import { filterByQuotaType } from '../lib/filters'
 import type { PricingModel } from '../types'
+
+it('wraps a long unmatched model ID and offers a keyboard-accessible reset', async () => {
+  const user = userEvent.setup()
+  const reset = vi.fn()
+  const query = 'extendedmodelidentifier'.repeat(6)
+  render(
+    <EmptyState
+      searchQuery={query}
+      hasActiveFilters={false}
+      onClearFilters={reset}
+    />
+  )
+  const message = screen.getByRole('status')
+  expect(message).toHaveTextContent(query)
+  expect(message).toHaveClass('wrap-anywhere', 'w-full')
+  await user.tab()
+  expect(
+    screen.getByRole('button', { name: 'Clear all filters' })
+  ).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(reset).toHaveBeenCalledOnce()
+})
 
 function toolbarProps(): PricingToolbarProps {
   return {
@@ -190,7 +213,7 @@ describe('pricing controls', () => {
       matches: ['request'],
     },
   ])(
-    'keeps filter results and sidebar counts consistent for $name',
+    'keeps quota filter results consistent for $name',
     ({ pricing, matches }) => {
       const model: PricingModel = {
         id: 1,
@@ -202,31 +225,18 @@ describe('pricing controls', () => {
         ...pricing,
       }
       const models = [model]
-      render(<PricingSidebar {...toolbarProps()} models={models} />)
 
-      for (const [quotaType, label] of [
-        ['token', 'Token-based'],
-        ['request', 'Per Request'],
-        ['task', 'Task billing'],
-      ]) {
+      for (const quotaType of ['token', 'request', 'task']) {
         const included = matches.includes(quotaType)
         expect(filterByQuotaType(models, quotaType)).toEqual(
           included ? [model] : []
         )
-        expect(
-          screen.getByRole('button', {
-            name: new RegExp(`^${label}\\s*${included ? 1 : 0}$`),
-          })
-        ).toBeVisible()
       }
       expect(filterByQuotaType(models, 'all')).toEqual([model])
-      expect(
-        screen.getByRole('button', { name: /^All Models\s*1$/ })
-      ).toBeVisible()
     }
   )
 
-  it('counts each model once per filter and updates counts when the catalog changes', () => {
+  it('hides pricing type, endpoint type, and model tags while updating vendor counts', () => {
     const props = toolbarProps()
     const base: PricingModel = {
       id: 1,
@@ -271,22 +281,15 @@ describe('pricing controls', () => {
       <PricingSidebar {...sidebarProps} models={models} />
     )
 
+    expect(screen.queryByText('Pricing Type')).toBeNull()
+    expect(screen.queryByText('Endpoint Type')).toBeNull()
+    expect(screen.queryByText('Model Tags')).toBeNull()
+
     expect(
       screen.getByRole('button', { name: /^All Vendors\s*3$/ })
     ).toBeVisible()
     expect(screen.getByRole('button', { name: /^Vendor A\s*2$/ })).toBeVisible()
     expect(screen.getByRole('button', { name: /^Vendor B\s*1$/ })).toBeVisible()
-    expect(screen.getByRole('button', { name: /^Chat\s*2$/ })).toBeVisible()
-    expect(screen.getByRole('button', { name: /^Chat\s*1$/ })).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: /^Token-based\s*1$/ })
-    ).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: /^Per Request\s*1$/ })
-    ).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: /^Task billing\s*1$/ })
-    ).toBeVisible()
 
     rerender(<PricingSidebar {...sidebarProps} models={[models[1]]} />)
     expect(
@@ -294,14 +297,38 @@ describe('pricing controls', () => {
     ).toBeVisible()
     expect(screen.getByRole('button', { name: /^Vendor A\s*1$/ })).toBeVisible()
     expect(screen.queryByRole('button', { name: /^Vendor B\s*1$/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /^Chat\s*1$/ })).toBeVisible()
-    expect(screen.getByRole('button', { name: /^Chat\s*0$/ })).toBeVisible()
+  })
+
+  it('lists applied filters as removable chips and clears them one by one', async () => {
+    const props = toolbarProps()
+    const user = userEvent.setup()
+    render(
+      <PricingToolbar
+        {...props}
+        groupFilter='premium'
+        vendorFilter='openai'
+        quotaTypeFilter='token'
+        hasActiveFilters
+        activeFilterCount={3}
+      />
+    )
+
+    const groupChip = screen.getByRole('button', {
+      name: 'Groups: premium · Remove',
+    })
+    expect(groupChip).toBeVisible()
     expect(
-      screen.getByRole('button', { name: /^Token-based\s*0$/ })
+      screen.getByRole('button', { name: 'Vendor: openai · Remove' })
     ).toBeVisible()
     expect(
-      screen.getByRole('button', { name: /^Task billing\s*0$/ })
+      screen.getByRole('button', { name: 'Pricing Type: Token-based · Remove' })
     ).toBeVisible()
+
+    await user.click(groupChip)
+    expect(props.onGroupChange).toHaveBeenCalledWith('all')
+
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }))
+    expect(props.onClearFilters).toHaveBeenCalledOnce()
   })
 
   it('changes the token unit and keeps the selected unit pressed when clicked again', async () => {
@@ -392,7 +419,7 @@ describe('pricing controls', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Filter' })
     expect(dialog).toHaveAttribute('data-side', 'left')
     expect(within(dialog).getByRole('button', { name: 'Reset' })).toBeDisabled()
-    await user.click(within(dialog).getByRole('button', { name: /premium/ }))
+    await user.click(within(dialog).getByRole('button', { name: /^premium/ }))
     expect(props.onGroupChange).toHaveBeenCalledWith('premium')
     rerender(
       <PricingToolbar
@@ -403,7 +430,7 @@ describe('pricing controls', () => {
       />
     )
     expect(
-      within(dialog).getByRole('button', { name: /premium/ })
+      within(dialog).getByRole('button', { name: /^premium/ })
     ).toHaveAttribute('aria-pressed', 'true')
     await user.click(within(dialog).getByRole('button', { name: 'Reset' }))
     expect(props.onClearFilters).toHaveBeenCalledOnce()

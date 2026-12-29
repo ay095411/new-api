@@ -16,24 +16,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { cn } from '@/lib/utils'
+import { createFileRoute } from '@tanstack/react-router'
 
-interface ConnectionLineProps {
-  direction?: 'left' | 'right'
-}
+import { CanvasLauncher } from '@/features/canvas'
 
-/**
- * Connection line between gateway and icon columns
- */
-export function ConnectionLine({ direction = 'left' }: ConnectionLineProps) {
-  const gradientClass =
-    direction === 'left'
-      ? 'from-amber-500/60 to-amber-500/20'
-      : 'from-amber-500/20 to-amber-500/60'
-
-  return (
-    <div className='hidden lg:block'>
-      <div className={cn('h-[2px] w-24 bg-gradient-to-r', gradientClass)} />
-    </div>
-  )
-}
+export const Route = createFileRoute('/_authenticated/canvas')({
+  component: CanvasLauncher,
+})

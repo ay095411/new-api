@@ -1,0 +1,409 @@
+<!doctype html>
+<!--
+  navoai canvas hand-off page.
+
+  Deploy this file as /setup/index.html in the canvas static site root (the same
+  origin the canvas app itself is served from), for example:
+
+      https://canvas.example.com/setup/index.html
+
+  The gateway site sends a visitor here as /setup/#<base64url payload>. The
+  payload carries a ready-made channel (base URL, API key, model list); this
+  page writes it into the canvas' browser storage and forwards to the app, so
+  nobody has to paste a key by hand.
+
+  Notes:
+  - The canvas persists channels through localforage in the IndexedDB database
+    "infinite-canvas-v1", object store "channels", under the out-of-line key
+    "channels", holding the raw ModelChannel[] value.
+  - A localforage store is created without a keyPath, so put(value, key) is the
+    only shape it can read back.
+  - The fragment never reaches a server and is cleared before anything else.
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Navo AI画布</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f8;
+        --fg: #16181d;
+        --muted: #6b7280;
+        --card: #ffffff;
+        --border: #e4e4e7;
+        --accent: #16a34a;
+        --danger: #dc2626;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b0c0f;
+          --fg: #f4f4f5;
+          --muted: #9ca3af;
+          --card: #14161a;
+          --border: #27272a;
+          --accent: #22c55e;
+          --danger: #f87171;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family:
+          -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+          'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        width: 100%;
+        max-width: 420px;
+        padding: 32px 28px;
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        background: var(--card);
+        text-align: center;
+      }
+
+      .spinner {
+        width: 28px;
+        height: 28px;
+        margin: 0 auto 18px;
+        border: 2.5px solid var(--border);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      .spinner[hidden] {
+        display: none;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: 17px;
+        font-weight: 600;
+        line-height: 1.5;
+      }
+
+      p {
+        margin: 0;
+        font-size: 13.5px;
+        line-height: 1.7;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+
+      main[data-state='error'] h1 {
+        color: var(--danger);
+      }
+
+      a {
+        display: inline-block;
+        margin-top: 18px;
+        font-size: 13px;
+        color: var(--accent);
+        text-decoration: none;
+        border-bottom: 1px solid currentColor;
+        padding-bottom: 1px;
+      }
+
+      a[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="panel" data-state='pending'>
+      <div class="spinner" id="spinner"></div>
+      <h1 id="title">正在准备画布…</h1>
+      <p id="message">马上就好。</p>
+      <a id="action" href='/canvas' hidden>打开画布</a>
+    </main>
+
+    <script>
+      ;(() => {
+        'use strict'
+
+        var DB_NAME = 'infinite-canvas-v1'
+        var STORE = 'channels'
+        // localforage also creates this one; keeping it in place lets the app
+        // skip a schema upgrade on its first run.
+        var BLOB_STORE = 'local-forage-detect-blob-support'
+        var KEY = 'channels'
+        var TARGET = '/canvas'
+
+        var zh = {
+          preparing: '正在准备画布…',
+          preparingHint: '马上就好。',
+          done: '画布已就绪',
+          doneHint: '正在打开画布…',
+          open: '打开画布',
+          missingTitle: '这个链接不完整',
+          missingHint:
+            '请回到站点，重新点击「无限画布」入口。接入链接只在一个会话内有效。',
+          brokenTitle: '接入信息无法解析',
+          brokenHint:
+            '请回到站点，重新点击「无限画布」入口，重新生成一份配置。',
+          storageTitle: '无法写入浏览器存储',
+          storageHint:
+            '无痕模式或浏览器隐私设置会阻止本地存储。请关闭无痕模式后重试。',
+          blockedTitle: '配置文件已生成，但画布没有保存',
+          blockedHint: '请在画布设置里手动添加渠道。',
+          manual: '在画布中手动添加渠道：',
+        }
+
+        var en = {
+          preparing: 'Preparing your canvas…',
+          preparingHint: 'This only takes a moment.',
+          done: 'Canvas is ready',
+          doneHint: 'Opening the canvas…',
+          open: 'Open canvas',
+          missingTitle: 'This link is incomplete',
+          missingHint:
+            'Go back to the site and click the Infinite Canvas entry again. A hand-off link is valid for one session only.',
+          brokenTitle: 'The setup payload could not be read',
+          brokenHint:
+            'Go back to the site and click the Infinite Canvas entry again to regenerate the configuration.',
+          storageTitle: 'Browser storage is unavailable',
+          storageHint:
+            'Private browsing or strict privacy settings block local storage. Turn off private mode and try again.',
+          blockedTitle: 'The configuration was built but the canvas did not save it',
+          blockedHint: 'Add the channel manually in the canvas settings.',
+          manual: 'Add the channel manually:',
+        }
+
+        var lang = (navigator.language || 'zh').toLowerCase().indexOf('zh') === 0
+        var text = lang ? zh : en
+
+        var panel = document.getElementById('panel')
+        var spinner = document.getElementById('spinner')
+        var titleEl = document.getElementById('title')
+        var messageEl = document.getElementById('message')
+        var actionEl = document.getElementById('action')
+
+        function setPending() {
+          panel.dataset.state = 'pending'
+          spinner.hidden = false
+          titleEl.textContent = text.preparing
+          messageEl.textContent = text.preparingHint
+          actionEl.hidden = true
+        }
+
+        function setDone() {
+          panel.dataset.state = 'done'
+          spinner.hidden = true
+          titleEl.textContent = text.done
+          messageEl.textContent = text.doneHint
+          actionEl.hidden = true
+        }
+
+        function setError(title, hint, href) {
+          panel.dataset.state = 'error'
+          spinner.hidden = true
+          titleEl.textContent = title
+          messageEl.textContent = hint
+          if (href) {
+            actionEl.href = href
+            actionEl.textContent = text.open
+            actionEl.hidden = false
+          }
+        }
+
+        // base64url -> UTF-8 JSON. atob yields latin1, so route it through
+        // percent-decoding to keep multi-byte channel names intact.
+        function decodePayload(raw) {
+          var base64 = raw.replace(/-/g, '+').replace(/_/g, '/')
+          while (base64.length % 4 !== 0) base64 += '='
+          var binary = atob(base64)
+          var percent = ''
+          for (var i = 0; i < binary.length; i += 1) {
+            percent += '%' + ('00' + binary.charCodeAt(i).toString(16)).slice(-2)
+          }
+          return JSON.parse(decodeURIComponent(percent))
+        }
+
+        // Open at the current version, creating the schema only when the
+        // database does not exist yet. Passing an explicit version would throw
+        // a VersionError once the app has upgraded the schema itself.
+        function openDatabase() {
+          return new Promise(function (resolve, reject) {
+            var request = indexedDB.open(DB_NAME)
+            request.onupgradeneeded = function () {
+              var db = request.result
+              if (!db.objectStoreNames.contains(STORE)) {
+                db.createObjectStore(STORE)
+              }
+              if (!db.objectStoreNames.contains(BLOB_STORE)) {
+                db.createObjectStore(BLOB_STORE)
+              }
+            }
+            request.onsuccess = function () {
+              resolve(request.result)
+            }
+            request.onerror = function () {
+              reject(request.error || new Error('indexeddb'))
+            }
+            request.onblocked = function () {
+              reject(new Error('blocked'))
+            }
+          })
+        }
+
+        // The canvas ships with an empty "默认渠道" placeholder. Recognise it by
+        // identity plus an empty configuration, so a real channel that merely
+        // shares the name is never dropped.
+        function isSeedPlaceholder(item) {
+          if (item.id !== 'default' && item.name !== '默认渠道') return false
+          var hasBaseUrl =
+            typeof item.baseUrl === 'string' && item.baseUrl.trim() !== ''
+          var groupCount = Array.isArray(item.groups) ? item.groups.length : 0
+          return !hasBaseUrl && groupCount === 0
+        }
+
+        function readChannels(db) {
+          return new Promise(function (resolve, reject) {
+            var transaction = db.transaction(STORE, 'readonly')
+            var request = transaction.objectStore(STORE).get(KEY)
+            request.onsuccess = function () {
+              var value = request.result
+              resolve(Array.isArray(value) ? value : [])
+            }
+            request.onerror = function () {
+              reject(request.error || new Error('read'))
+            }
+          })
+        }
+
+        function writeChannels(db, channels) {
+          return new Promise(function (resolve, reject) {
+            var transaction = db.transaction(STORE, 'readwrite')
+            transaction.objectStore(STORE).put(channels, KEY)
+            transaction.oncomplete = function () {
+              resolve()
+            }
+            transaction.onabort = transaction.onerror = function () {
+              reject(transaction.error || new Error('write'))
+            }
+          })
+        }
+
+        function navigate(target) {
+          location.replace(target)
+        }
+
+        function resolveTarget() {
+          var next = new URLSearchParams(location.search).get('next')
+          if (next && next.charAt(0) === '/' && next.charAt(1) !== '/') {
+            return next
+          }
+          return TARGET
+        }
+
+        async function run() {
+          var raw = location.hash.replace(/^#/, '')
+
+          // Drop the payload from the address bar and from this history entry
+          // before anything else runs.
+          if (raw) {
+            history.replaceState(
+              null,
+              '',
+              location.pathname + location.search
+            )
+          }
+
+          var target = resolveTarget()
+
+          if (!raw) {
+            setError(text.missingTitle, text.missingHint, target)
+            return
+          }
+
+          var channel
+          try {
+            var payload = decodePayload(raw)
+            channel = payload && payload.channel
+            if (!channel || typeof channel !== 'object') throw new Error('shape')
+          } catch (error) {
+            setError(text.brokenTitle, text.brokenHint, target)
+            return
+          }
+
+          var db
+          try {
+            db = await openDatabase()
+          } catch (error) {
+            setError(
+              text.storageTitle,
+              text.storageHint + ' ' + text.manual + ' ' + channel.baseUrl,
+              target
+            )
+            return
+          }
+
+          try {
+            var existing = await readChannels(db)
+            // Replace by id so a repeat visit updates the key instead of
+            // stacking duplicate channels.
+            var next = existing.filter(function (item) {
+              if (!item || item.id === channel.id) return false
+              // The canvas seeds an empty placeholder channel the first time it
+              // opens. It can never generate anything, so drop it instead of
+              // leaving two entries in the channel list.
+              if (isSeedPlaceholder(item)) return false
+              return true
+            })
+            next.unshift(channel)
+            await writeChannels(db, next)
+
+            var stored = await readChannels(db)
+            var saved = stored.some(function (item) {
+              return item && item.id === channel.id
+            })
+            if (!saved) throw new Error('verify')
+          } catch (error) {
+            db.close()
+            setError(
+              text.blockedTitle,
+              text.blockedHint + ' ' + text.manual + ' ' + channel.baseUrl,
+              target
+            )
+            return
+          }
+
+          db.close()
+          setDone()
+          // Give the confirmation a beat, then hand over to the app.
+          setTimeout(function () {
+            navigate(target)
+          }, 600)
+        }
+
+        setPending()
+        run().catch(function () {
+          setError(text.brokenTitle, text.brokenHint, TARGET)
+        })
+      })()
+    </script>
+  </body>
+</html>

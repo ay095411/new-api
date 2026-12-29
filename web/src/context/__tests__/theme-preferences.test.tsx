@@ -20,6 +20,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ThemeSwitch } from '@/components/theme-switch'
 import {
   ThemeCustomizationProvider,
   useThemeCustomization,
@@ -113,6 +114,80 @@ afterEach(() => {
 })
 
 describe('theme preference persistence', () => {
+  it('exposes the selected mode independently of the palette and supports keyboard selection', async () => {
+    const user = userEvent.setup()
+    render(
+      <ThemeProvider>
+        <ThemeCustomizationProvider>
+          <ThemeSwitch />
+        </ThemeCustomizationProvider>
+      </ThemeProvider>
+    )
+    const trigger = screen.getByRole('button', { name: 'Toggle theme' })
+    await user.click(trigger)
+    expect(
+      await screen.findByRole('menuitemradio', { name: 'System' })
+    ).toBeChecked()
+    expect(
+      screen.getByRole('menuitemradio', { name: 'preset.default' })
+    ).toBeChecked()
+    await user.keyboard('{Home}{ArrowDown}{Enter}')
+    expect(document.documentElement).toHaveClass('dark')
+    expect(localStorage.getItem('newapi:theme:v1:mode')).toBe('dark')
+    expect(document.body).not.toHaveAttribute('data-theme-preset')
+  })
+
+  it('matches the browser toolbar to the resolved page background even without a theme menu', async () => {
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    const style = document.createElement('style')
+    style.textContent = `
+      body { background-color: #f4f7ff }
+      .dark body { background-color: #0d1430 }
+      .dark body[data-theme-preset="rose-garden"] { background-color: #401030 }
+    `
+    document.head.append(meta, style)
+    const user = userEvent.setup()
+    try {
+      render(<ThemeFixture />)
+      expect(meta.content).toBe('rgb(244, 247, 255)')
+      await user.click(screen.getByRole('button', { name: 'Customize' }))
+      expect(meta.content).toBe('rgb(64, 16, 48)')
+      await user.click(screen.getByRole('button', { name: 'Default preset' }))
+      expect(meta.content).toBe('rgb(13, 20, 48)')
+    } finally {
+      meta.remove()
+      style.remove()
+    }
+  })
+
+  it('keeps the classic layout across reloads and switches back to the illustrated layout without changing dark mode', async () => {
+    const user = userEvent.setup()
+    const menu = (
+      <ThemeProvider defaultTheme='dark'>
+        <ThemeCustomizationProvider>
+          <ThemeSwitch />
+        </ThemeCustomizationProvider>
+      </ThemeProvider>
+    )
+    const first = render(menu)
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    await user.click(
+      await screen.findByRole('menuitemradio', { name: 'preset.classic' })
+    )
+    first.unmount()
+    render(menu)
+    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    expect(
+      await screen.findByRole('menuitemradio', { name: 'preset.classic' })
+    ).toBeChecked()
+    await user.click(
+      screen.getByRole('menuitemradio', { name: 'preset.default' })
+    )
+    expect(document.body).not.toHaveAttribute('data-theme-preset')
+    expect(document.documentElement).toHaveClass('dark')
+  })
+
   it('starts with defaults when only shared legacy theme cookies exist', () => {
     document.cookie = 'theme_preset=ocean-breeze; path=/'
     document.cookie = 'vite-ui-theme=dark; path=/'

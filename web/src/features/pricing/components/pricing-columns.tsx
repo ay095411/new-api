@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 import type { ColumnDef } from '@tanstack/react-table'
 import { useTranslation } from 'react-i18next'
 
+import { ColoredTagBadge } from '@/components/colored-tag-badge'
 import {
   BadgeCell,
   BadgeListCell,
@@ -27,8 +28,8 @@ import {
 import { GroupBadge } from '@/components/group-badge'
 import { StatusBadge } from '@/components/status-badge'
 import { getLobeIcon } from '@/lib/lobe-icon'
+import { getModelCardBadges } from '@/lib/model-card-tags'
 
-import { parseTags } from '../lib/filters'
 import type { PricingModel } from '../types'
 import { CachedPriceCell } from './cached-price-cell'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
@@ -139,18 +140,26 @@ export function usePricingColumns(
       accessorKey: 'tags',
       header: t('Tags'),
       cell: ({ row }) => {
-        const tags = parseTags(row.original.tags)
+        const tags = getModelCardBadges(row.original.tags)
         return (
           <BadgeListCell
-            items={tags.map((tag) => (
-              <StatusBadge
-                key={tag}
-                label={tag}
-                autoColor={tag}
-                size='sm'
-                copyable={false}
-              />
-            ))}
+            items={tags.map((tag) =>
+              tag.color ? (
+                <ColoredTagBadge
+                  key={tag.label}
+                  label={tag.label}
+                  color={tag.color}
+                />
+              ) : (
+                <StatusBadge
+                  key={tag.label}
+                  label={tag.label}
+                  autoColor={tag.label}
+                  size='sm'
+                  copyable={false}
+                />
+              )
+            )}
           />
         )
       },

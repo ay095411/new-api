@@ -55,13 +55,21 @@ export type BillingPluginVariant = {
   billing_usage_examples?: BillingUsageExample[]
 }
 
+export type ResolutionPrice = {
+  resolution: string
+  /** Price per configured task unit, in the pricing currency. */
+  price: number
+}
+
 export type PricingModel = {
   billing_plugin_variants?: BillingPluginVariant[]
+  resolution_prices?: ResolutionPrice[]
   // Requests outside the plugin variants still pay the model-level price.
   ordinary_pricing?: boolean
   id: number
   model_name: string
   description?: string
+  has_doc?: boolean
   icon?: string
   vendor_id?: number
   vendor_name?: string

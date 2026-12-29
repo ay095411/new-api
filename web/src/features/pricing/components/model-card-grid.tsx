@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LayoutGrid } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -27,12 +27,16 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { DEFAULT_PRICING_PAGE_SIZE, DEFAULT_TOKEN_UNIT } from '../constants'
 import type { PricingModel, TokenUnit } from '../types'
+import { BentoSpotlight } from './bento-spotlight'
 import { ModelCard } from './model-card'
 import type { ModelPerfBadgeData } from './model-perf-badge'
 
 export interface ModelCardGridProps {
   models: PricingModel[]
+  spotlightModels?: PricingModel[]
+  recommendedNames?: ReadonlySet<string>
   onModelClick: (modelName: string) => void
+  onTryModel?: (modelName: string) => void
   priceRate?: number
   usdExchangeRate?: number
   tokenUnit?: TokenUnit
@@ -54,7 +58,19 @@ export const ModelCardGrid = memo(function ModelCardGrid(
     const start = (currentPage - 1) * pageSize
     return props.models.slice(start, start + pageSize)
   }, [currentPage, pageSize, props.models])
-  const recentModels = pagedModels.map((model) => model.model_name || '')
+
+  const recentModels = useMemo(() => {
+    const pagedNames = pagedModels.map((model) => model.model_name || '')
+    const spotlight = props.spotlightModels ?? []
+    if (spotlight.length === 0) return pagedNames
+    return [
+      ...new Set([
+        ...spotlight.map((model) => model.model_name || ''),
+        ...pagedNames,
+      ]),
+    ]
+  }, [pagedModels, props.spotlightModels])
+
   const perfQuery = useQuery({
     queryKey: ['perf-metrics-summary', 24, recentModels],
     queryFn: async () =>
@@ -91,22 +107,57 @@ export const ModelCardGrid = memo(function ModelCardGrid(
     return null
   }
 
+  const spotlightModels = props.spotlightModels ?? []
+  const showSpotlight = currentPage === 1 && spotlightModels.length > 0
+
   return (
-    <div className='flex flex-col gap-4 sm:gap-5'>
-      <div className='grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3'>
-        {pagedModels.map((model) => (
-          <ModelCard
-            key={model.id ?? model.model_name}
-            model={model}
-            tokenUnit={tokenUnit}
-            priceRate={props.priceRate}
-            usdExchangeRate={props.usdExchangeRate}
-            showRechargePrice={props.showRechargePrice}
-            selectedGroup={props.selectedGroup}
-            perf={perfMap.get(model.model_name || '')}
-            onClick={props.onModelClick}
-          />
-        ))}
+    <div className='flex flex-col gap-5 sm:gap-6'>
+      {showSpotlight && (
+        <BentoSpotlight
+          models={spotlightModels}
+          perfMap={perfMap}
+          onModelClick={props.onModelClick}
+          onTryModel={props.onTryModel}
+          priceRate={props.priceRate}
+          usdExchangeRate={props.usdExchangeRate}
+          tokenUnit={tokenUnit}
+          showRechargePrice={props.showRechargePrice}
+          selectedGroup={props.selectedGroup}
+        />
+      )}
+
+      <div className='space-y-3'>
+        {showSpotlight && (
+          <div className='flex items-center gap-2'>
+            <span className='bg-muted text-muted-foreground flex size-6 items-center justify-center rounded-md'>
+              <LayoutGrid className='size-3.5' />
+            </span>
+            <h2 className='font-serif text-base font-semibold tracking-tight sm:text-lg'>
+              {t('All Models')}
+            </h2>
+            <span className='bg-muted text-muted-foreground rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums'>
+              {props.models.length}
+            </span>
+          </div>
+        )}
+
+        <div className='grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4'>
+          {pagedModels.map((model) => (
+            <ModelCard
+              key={model.id ?? model.model_name}
+              model={model}
+              featured={props.recommendedNames?.has(model.model_name || '')}
+              tokenUnit={tokenUnit}
+              priceRate={props.priceRate}
+              usdExchangeRate={props.usdExchangeRate}
+              showRechargePrice={props.showRechargePrice}
+              selectedGroup={props.selectedGroup}
+              perf={perfMap.get(model.model_name || '')}
+              onClick={props.onModelClick}
+              onTryModel={props.onTryModel}
+            />
+          ))}
+        </div>
       </div>
 
       {totalPages > 1 && (

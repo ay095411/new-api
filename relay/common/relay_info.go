@@ -678,6 +678,9 @@ func genBaseRelayInfo(c *gin.Context, request dto.Request) *RelayInfo {
 		info.IsPlayground = true
 		info.RequestURLPath = strings.TrimPrefix(info.RequestURLPath, "/pg")
 		info.RequestURLPath = "/v1" + info.RequestURLPath
+	} else if strings.HasPrefix(c.Request.URL.Path, "/api/pelican/run") {
+		info.IsPlayground = true
+		info.RequestURLPath = "/v1/chat/completions"
 	}
 
 	userSetting, ok := common.GetContextKeyType[dto.UserSetting](c, constant.ContextKeyUserSetting)

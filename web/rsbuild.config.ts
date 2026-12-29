@@ -10,10 +10,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig(({ envMode }) => {
   const env = loadEnv({ mode: envMode, prefixes: ['VITE_'] })
+  // The Go backend owns :3000 by default, so the dev server must not take it:
+  // if both listen on the same port the /api proxy target resolves to the dev
+  // server itself and every API call loops until it times out.
+  const devPort =
+    Number(
+      process.env.VITE_DEV_PORT || env.rawPublicVars.VITE_DEV_PORT || 0
+    ) || 3001
   const serverUrl =
     process.env.VITE_REACT_APP_SERVER_URL ||
     env.rawPublicVars.VITE_REACT_APP_SERVER_URL ||
-    'http://localhost:3000'
+    'http://127.0.0.1:3000'
 
   const isProd = envMode === 'production'
   const devProxy = Object.fromEntries(
@@ -68,6 +75,7 @@ export default defineConfig(({ envMode }) => {
     },
     server: {
       host: '0.0.0.0',
+      port: devPort,
       strictPort: false,
       proxy: devProxy,
     },

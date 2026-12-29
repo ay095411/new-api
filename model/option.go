@@ -2,6 +2,7 @@ package model
 
 import (
 	"maps"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
@@ -143,8 +145,8 @@ func InitOptionMap() {
 	common.OptionMap["WeChatAccountQRCodeImageURL"] = ""
 	common.OptionMap["TurnstileSiteKey"] = ""
 	common.OptionMap["TurnstileSecretKey"] = ""
-	common.OptionMap["QuotaForNewUser"] = strconv.Itoa(common.QuotaForNewUser)
-	common.OptionMap["QuotaForInviter"] = strconv.Itoa(common.QuotaForInviter)
+	// Leave signup and inviter quotas absent until explicitly set. A saved zero
+	// must opt out of campaign defaults just like any other saved value.
 	common.OptionMap["QuotaForInvitee"] = strconv.Itoa(common.QuotaForInvitee)
 	common.OptionMap["QuotaRemindEnabled"] = strconv.FormatBool(common.QuotaRemindEnabled)
 	common.OptionMap["QuotaRemindThreshold"] = strconv.Itoa(common.QuotaRemindThreshold)
@@ -223,7 +225,63 @@ func LoadOptionsFromDatabase() error {
 		}
 	}
 	applyPasskeyDomainOptions(passkeyOptions)
+	common.OptionMapRWMutex.Lock()
+	refreshStarlightDefaultsLocked()
+	common.OptionMapRWMutex.Unlock()
 	return nil
+}
+
+// The existing signup and referral flows consume these quotas exactly once.
+// Defaults follow the CNY rate and never get written to the options table.
+func refreshStarlightDefaultsLocked() {
+	unit, rate := common.QuotaPerUnit, operation_setting.USDExchangeRate
+	bonus := 0
+	if operation_setting.GetGeneralSetting().StarlightEnabled && unit > 0 && rate > 0 && !math.IsInf(unit, 0) && !math.IsInf(rate, 0) {
+		quota := decimal.NewFromFloat(unit).Mul(decimal.NewFromFloat(0.5)).DivRound(decimal.NewFromFloat(rate), 0)
+		if value, err := common.QuotaFromDecimalStrict(quota); err == nil {
+			bonus = value
+		}
+	}
+	if _, saved := common.OptionMap["QuotaForNewUser"]; !saved && common.QuotaForNewUser != bonus {
+		common.QuotaForNewUser = bonus
+	}
+	if !operation_setting.IsPaymentComplianceConfirmed() {
+		bonus = 0
+	}
+	if _, saved := common.OptionMap["QuotaForInviter"]; !saved && common.QuotaForInviter != bonus {
+		common.QuotaForInviter = bonus
+	}
+}
+
+// StarlightRewardsLocked publishes the actual award amounts in fen. The status
+// handler already holds OptionMapRWMutex while reading the site settings.
+func StarlightRewardsLocked() map[string]int {
+	s := operation_setting.GetGeneralSetting()
+	if !s.StarlightEnabled {
+		return nil
+	}
+	rewards := make(map[string]int, 4)
+	for name, amount := range map[string]float64{"post": s.StarlightPostCNY, "likes": s.StarlightLikesCNY} {
+		fen, err := common.QuotaRoundStrict(amount * 100)
+		if err != nil || fen < 1 || fen > 1000000 {
+			return nil
+		}
+		rewards[name] = fen
+	}
+	unit, rate := common.QuotaPerUnit, operation_setting.USDExchangeRate
+	if !common.RegisterEnabled || !(unit > 0 && rate > 0) || math.IsInf(unit, 0) || math.IsInf(rate, 0) {
+		return rewards
+	}
+	for name, quota := range map[string]int{"signup": common.QuotaForNewUser, "inviter": common.QuotaForInviter} {
+		if quota <= 0 || (name == "inviter" && !operation_setting.IsPaymentComplianceConfirmed()) {
+			continue
+		}
+		amount := decimal.NewFromInt(int64(quota)).Mul(decimal.NewFromFloat(rate)).Shift(2).DivRound(decimal.NewFromFloat(unit), 0)
+		if fen, err := common.WalletQuotaFromDecimalStrict(amount); err == nil && fen > 0 {
+			rewards[name] = fen
+		}
+	}
+	return rewards
 }
 
 func SyncOptions(frequency int) {
@@ -237,11 +295,30 @@ func SyncOptions(frequency int) {
 }
 
 func validateOptionValue(key string, value string) error {
+	switch key {
+	case "general_setting.starlight_enabled":
+		if value != "true" && value != "false" {
+			return common.NewMessage("Invalid parameters")
+		}
+	case "general_setting.starlight_post_cny", "general_setting.starlight_likes_cny":
+		amount, err := strconv.ParseFloat(value, 64)
+		_, fraction, _ := strings.Cut(strconv.FormatFloat(amount, 'f', -1, 64), ".")
+		if err != nil || !(amount >= 0.01 && amount <= 10000) || len(fraction) > 2 {
+			return common.NewMessage("Enter a reward from 0.01 to 10000 with up to two decimal places.")
+		}
+	}
 	if key == legacyAccessTokenRetireAtKey {
 		return errLegacyRetireAtReadOnly
 	}
 	if err := operation_setting.ValidateQuotaOption(key, value); err != nil {
 		return err
+	}
+	if key == "payment_setting.xunhu_fee_percent" {
+		rate, err := strconv.ParseFloat(value, 64)
+		_, fraction, _ := strings.Cut(strconv.FormatFloat(rate, 'f', -1, 64), ".")
+		if err != nil || !(rate >= 0 && rate <= 100) || len(fraction) > 2 {
+			return common.NewMessage("Enter a fee from 0 to 100 with up to two decimal places.")
+		}
 	}
 	if err := operation_setting.ValidateEpaySignOption(key, value); err != nil {
 		return err
@@ -289,6 +366,11 @@ func validateOptionValue(key string, value string) error {
 }
 
 func UpdateOption(key string, value string) error {
+	switch key {
+	case "general_setting.starlight_enabled", "general_setting.starlight_post_cny", "general_setting.starlight_likes_cny", "QuotaForNewUser", "QuotaForInviter":
+		// A failed save must not turn on a promotion or change live grants.
+		return UpdateOptionsBulk(map[string]string{key: value})
+	}
 	if IsRequestPolicyOption(key) {
 		return UpdateRequestPolicyOptions(map[string]string{key: value})
 	}
@@ -396,6 +478,11 @@ func updateOptionMap(key string, value string) (err error) {
 	common.OptionMapRWMutex.Lock()
 	defer common.OptionMapRWMutex.Unlock()
 	common.OptionMap[key] = value
+	switch key {
+	case "QuotaPerUnit", "USDExchangeRate", "general_setting.starlight_enabled",
+		"payment_setting.compliance_confirmed", "payment_setting.compliance_terms_version":
+		defer refreshStarlightDefaultsLocked()
+	}
 
 	// 检查是否是模型配置 - 使用更规范的方式处理
 	if handleConfigUpdate(key, value) {

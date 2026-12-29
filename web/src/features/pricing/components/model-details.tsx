@@ -16,23 +16,33 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { CheckmarkBadge02Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import {
   ArrowLeft,
   CalendarClock,
+  Clock,
   Code2,
   FileText,
+  Film,
   HeartPulse,
+  Image as ImageIcon,
   Info,
   Layers,
   Maximize2,
+  Monitor,
+  Music,
+  Play,
   Sparkles,
+  Tag,
   Timer,
 } from 'lucide-react'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { ColoredTagBadge } from '@/components/colored-tag-badge'
 import { CopyButton } from '@/components/copy-button'
 import { StaticDataTable } from '@/components/data-table'
 import { sideDrawerContentClassName } from '@/components/drawer-layout'
@@ -56,17 +66,24 @@ import {
   getSuccessRateTextClass,
 } from '@/features/performance-metrics/lib/format'
 import { PluginIcon } from '@/features/task-plugins/components/plugin-icon'
+import { useIsSidebarModuleVisible } from '@/hooks/use-sidebar-config'
 import { getLobeIcon } from '@/lib/lobe-icon'
+import {
+  getCornerBadgePresentation,
+  getModelCardBadges,
+  parseModelCardTags,
+} from '@/lib/model-card-tags'
 import { requireServerSuccess } from '@/lib/server-error-message'
 import { cn } from '@/lib/utils'
 import { useSystemConfigStore } from '@/stores/system-config-store'
 
-import { DEFAULT_TOKEN_UNIT } from '../constants'
+import { DEFAULT_TOKEN_UNIT, getModalityLabels } from '../constants'
 import { useBillingTime } from '../hooks/use-billing-time'
 import { usePricingData } from '../hooks/use-pricing-data'
 import type { ParsedTaskTier, ParsedTier } from '../lib/billing-expr'
 import { formatBillingCondition } from '../lib/billing-expression/condition-display'
 import { getTierCachePricingMode } from '../lib/cache-pricing'
+import { getModelSquareModality } from '../lib/catalog-insights'
 import {
   formatTaskUsageUnitPrice,
   getDynamicPriceEntries,
@@ -78,7 +95,6 @@ import {
   isUnconfiguredTaskUsageModel,
   type DynamicPriceEntry,
 } from '../lib/dynamic-price'
-import { parseTags } from '../lib/filters'
 import { getAvailableGroups, isTokenBasedModel } from '../lib/model-helpers'
 import {
   withBasePricing,
@@ -86,6 +102,11 @@ import {
   withPluginPricing,
 } from '../lib/plugin-pricing'
 import { formatFixedPrice, formatGroupPrice } from '../lib/price'
+import {
+  getResolutionPriceOverride,
+  getResolutionPriceOverrides,
+  parseResolutionPriceEntries,
+} from '../lib/resolution-price'
 import {
   evaluateTaskUsageExamples,
   getTaskEnumFields,
@@ -107,7 +128,9 @@ import type {
 } from '../types'
 import { DynamicPricingBreakdown } from './dynamic-pricing-breakdown'
 import { ModelBillingModeBadge } from './model-billing-mode-badge'
+import { ModelCostEstimator } from './model-cost-estimator'
 import { ModelDetailsApi } from './model-details-api'
+import { ModelDetailsDoc } from './model-details-doc'
 import { ModelDetailsPerformance } from './model-details-performance'
 
 // ----------------------------------------------------------------------------
@@ -116,7 +139,7 @@ import { ModelDetailsPerformance } from './model-details-performance'
 
 function SectionTitle(props: { children: React.ReactNode }) {
   return (
-    <h2 className='text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase'>
+    <h2 className='detail-section-title text-muted-foreground mb-3 text-xs font-semibold tracking-wider uppercase'>
       {props.children}
     </h2>
   )
@@ -254,7 +277,7 @@ function OverviewMetric(props: {
     <div className='flex min-w-0 items-center gap-2 px-3 py-2'>
       <Icon className='text-muted-foreground/70 size-3.5 shrink-0' />
       <div className='min-w-0 flex-1'>
-        <div className='text-muted-foreground truncate text-[10px] font-medium tracking-wider uppercase'>
+        <div className='text-muted-foreground text-[11px] leading-tight font-medium [overflow-wrap:anywhere]'>
           {props.label}
         </div>
         <div
@@ -283,9 +306,11 @@ function OverviewSummaryGrid(props: { model: PricingModel }) {
   const successRate = summary?.success_rate ?? Number.NaN
   const avgTps = summary?.avg_tps ?? 0
   const avgLatency = summary?.avg_latency_ms ?? 0
+  const latestRate =
+    metricsQuery.data?.data.series?.at(-1)?.success_rate ?? Number.NaN
 
   return (
-    <div className='bg-muted/20 grid overflow-hidden rounded-lg border sm:grid-cols-3 sm:divide-x'>
+    <div className='detail-metrics bg-border *:bg-card grid grid-cols-2 gap-px overflow-hidden rounded-xl border @2xl/details:grid-cols-4'>
       <OverviewMetric
         icon={Timer}
         label='TPS'
@@ -301,6 +326,12 @@ function OverviewSummaryGrid(props: { model: PricingModel }) {
         label={t('Success rate')}
         value={formatUptimePct(successRate)}
         valueClassName={getSuccessRateTextClass(successRate)}
+      />
+      <OverviewMetric
+        icon={HeartPulse}
+        label={t('Latest hourly success rate')}
+        value={formatUptimePct(latestRate)}
+        valueClassName={getSuccessRateTextClass(latestRate)}
       />
     </div>
   )
@@ -524,7 +555,7 @@ function ModelBackendProviderSection(props: { model: PricingModel }) {
   const model = props.model
   const groups = normalizeCatalogItems(model.enable_groups)
   const endpoints = normalizeCatalogItems(model.supported_endpoint_types)
-  const tags = parseTags(model.tags)
+  const tags = getModelCardBadges(model.tags)
   const cells: React.ReactNode[] = []
 
   if (model.vendor_name) {
@@ -560,7 +591,15 @@ function ModelBackendProviderSection(props: { model: PricingModel }) {
   if (tags.length > 0) {
     cells.push(
       <CatalogInfoCell key='tags' label={t('Tags')}>
-        <CatalogPillList items={tags} />
+        <div className='flex min-w-0 flex-wrap gap-1.5'>
+          {tags.map((tag) => (
+            <ColoredTagBadge
+              key={tag.label}
+              label={tag.label}
+              color={tag.color}
+            />
+          ))}
+        </div>
       </CatalogInfoCell>
     )
   }
@@ -585,9 +624,384 @@ function ModelBackendProviderSection(props: { model: PricingModel }) {
   )
 }
 
-function ModelBackendDetailsSection(props: { model: PricingModel }) {
+const SPEC_METRIC_GRID_CLASSES: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-2 @md/details:grid-cols-3',
+  4: 'grid-cols-2 @md/details:grid-cols-4',
+}
+
+function ModelCardSpecsSection(props: {
+  model: PricingModel
+  tokenUnit: TokenUnit
+  showRechargePrice: boolean
+  priceRate: number
+  usdExchangeRate: number
+}) {
+  const { t, i18n } = useTranslation()
+  const model = props.model
+  const card = useMemo(() => parseModelCardTags(model.tags ?? ''), [model.tags])
+  const currency = useSystemConfigStore((state) => state.config.currency)
+
+  const pausedSet = useMemo(
+    () => new Set(card.pausedResolutions.map((item) => item.toLowerCase())),
+    [card.pausedResolutions]
+  )
+
+  const resolutionTokens = useMemo(() => {
+    const seen = new Set<string>()
+    const tokens: { label: string; paused: boolean }[] = []
+    for (const value of [...card.resolutions, ...card.pausedResolutions]) {
+      const label = value.trim()
+      const key = label.toLowerCase()
+      if (!label || seen.has(key)) continue
+      seen.add(key)
+      tokens.push({ label, paused: pausedSet.has(key) })
+    }
+    return tokens
+  }, [card.pausedResolutions, card.resolutions, pausedSet])
+
+  const resolutionPrices = useMemo(() => {
+    const fromCard = parseResolutionPriceEntries(card.resolutionPrices)
+    if (fromCard.length > 0) return fromCard
+    return (model.resolution_prices ?? []).filter(
+      (entry) =>
+        entry.resolution.trim() &&
+        Number.isFinite(entry.price) &&
+        entry.price >= 0
+    )
+  }, [card.resolutionPrices, model.resolution_prices])
+
+  const formattedResolutionPrices = useMemo(
+    () =>
+      resolutionPrices.map((entry) => {
+        const key = entry.resolution.toLowerCase()
+        return {
+          key,
+          resolution: entry.resolution,
+          paused: pausedSet.has(key),
+          formatted: formatTaskUsageUnitPrice(entry.price, {
+            tokenUnit: props.tokenUnit,
+            showRechargePrice: props.showRechargePrice,
+            priceRate: props.priceRate,
+            usdExchangeRate: props.usdExchangeRate,
+            groupRatioMultiplier: 1,
+          }),
+        }
+      }),
+    // Currency is read indirectly by the price formatter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      resolutionPrices,
+      pausedSet,
+      props.tokenUnit,
+      props.showRechargePrice,
+      props.priceRate,
+      props.usdExchangeRate,
+      currency,
+    ]
+  )
+
+  const pricedField = Object.values(model.billing_usage_schema ?? {}).find(
+    (definition) => definition.type === 'number' && Boolean(definition.unit)
+  )
+  const priceUnitLabel = pricedField
+    ? taskUsageUnitLabel(
+        pricedField,
+        i18n.language,
+        t(getTaskUsageQuantityUnitLabelKey(pricedField.unit))
+      )
+    : ''
+
+  const specMetrics = [
+    {
+      key: 'duration',
+      icon: Clock,
+      label: t('Generation time'),
+      value: card.duration.trim(),
+    },
+    {
+      key: 'images',
+      icon: ImageIcon,
+      label: t('Reference images'),
+      value: card.images.trim(),
+    },
+    {
+      key: 'videos',
+      icon: Film,
+      label: t('Reference videos'),
+      value: card.videos.trim(),
+    },
+    {
+      key: 'audios',
+      icon: Music,
+      label: t('Reference audio'),
+      value: card.audios.trim(),
+    },
+  ].filter((item) => Boolean(item.value))
+
+  const cornerBadge = card.cornerBadge.trim()
+  const cornerBadgePresentation = useMemo(
+    () => getCornerBadgePresentation(card.cornerBadgeColor),
+    [card.cornerBadgeColor]
+  )
+  const cardNotice = card.cardNotice.trim()
+  const notes = [
+    { key: 'left', text: card.priceNoteLeft.trim() },
+    { key: 'center', text: card.priceNoteCenter.trim() },
+    { key: 'right', text: card.priceNoteRight.trim() },
+  ].filter((note) => Boolean(note.text))
+
+  const hasResolutions = resolutionTokens.length > 0
+  const hasResolutionPrices = formattedResolutionPrices.length > 0
+  const hasBodyContent =
+    specMetrics.length > 0 ||
+    hasResolutions ||
+    hasResolutionPrices ||
+    Boolean(cardNotice) ||
+    notes.length > 0
+
+  if (!hasBodyContent && !cornerBadge) return null
+
+  return (
+    <section aria-label={t('Specification')}>
+      <div className='mb-3 flex flex-wrap items-center justify-between gap-2'>
+        <h2 className='text-muted-foreground text-xs font-semibold tracking-wider uppercase'>
+          {t('Specification')}
+        </h2>
+        {cornerBadge && (
+          <span
+            title={t('Corner badge')}
+            aria-label={`${t('Corner badge')}: ${cornerBadge}`}
+            className={cn(
+              'inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] leading-4 font-semibold tracking-tight',
+              cornerBadgePresentation.className
+            )}
+            style={cornerBadgePresentation.style}
+          >
+            <HugeiconsIcon
+              icon={CheckmarkBadge02Icon}
+              strokeWidth={2}
+              aria-hidden='true'
+              className={cn(
+                'size-3 shrink-0',
+                cornerBadgePresentation.iconClassName
+              )}
+            />
+            <span className='truncate'>{cornerBadge}</span>
+          </span>
+        )}
+      </div>
+
+      {hasBodyContent && (
+        <div className='border-border/70 bg-card/60 divide-border/60 divide-y overflow-hidden rounded-xl border shadow-sm'>
+          {specMetrics.length > 0 && (
+            <div
+              className={cn(
+                'bg-border/50 grid gap-px',
+                SPEC_METRIC_GRID_CLASSES[specMetrics.length] ??
+                  'grid-cols-2 @md/details:grid-cols-4'
+              )}
+            >
+              {specMetrics.map((metric, index) => {
+                const Icon = metric.icon
+                const isUnavailable = metric.value === '0'
+                const isOddLast =
+                  specMetrics.length === 3 && index === specMetrics.length - 1
+                return (
+                  <div
+                    key={metric.key}
+                    className={cn(
+                      'bg-card flex min-w-0 flex-col gap-1 px-3.5 py-2.5',
+                      isOddLast && 'col-span-2 @md/details:col-span-1'
+                    )}
+                  >
+                    <span className='text-muted-foreground inline-flex min-w-0 items-center gap-1.5 text-[11px] leading-4 font-medium'>
+                      <Icon
+                        aria-hidden
+                        className='text-muted-foreground/75 size-3.5 shrink-0'
+                      />
+                      <span className='truncate'>{metric.label}</span>
+                    </span>
+                    {isUnavailable ? (
+                      <span className='text-muted-foreground/75 text-sm leading-5 font-medium'>
+                        {t('Not available')}
+                      </span>
+                    ) : (
+                      <span className='text-foreground truncate font-mono text-sm leading-5 font-semibold tabular-nums'>
+                        {metric.value}
+                      </span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+
+          {(hasResolutions || hasResolutionPrices) && (
+            <div
+              className={cn(
+                'divide-border/60 grid grid-cols-1 divide-y',
+                hasResolutions &&
+                  hasResolutionPrices &&
+                  '@lg/details:grid-cols-2 @lg/details:divide-x @lg/details:divide-y-0'
+              )}
+            >
+              {hasResolutions && (
+                <div className='bg-card flex min-w-0 flex-col gap-2 px-3.5 py-3'>
+                  <span className='text-muted-foreground inline-flex items-center gap-1.5 text-[11px] leading-4 font-medium'>
+                    <Monitor
+                      aria-hidden
+                      className='text-muted-foreground/75 size-3.5 shrink-0'
+                    />
+                    {t('Supported resolutions')}
+                  </span>
+                  <div className='flex min-w-0 flex-wrap gap-1.5'>
+                    {resolutionTokens.map((token) => (
+                      <span
+                        key={token.label}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs leading-4 font-medium',
+                          token.paused
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-300'
+                            : 'border-border/70 bg-muted/40 text-foreground/90'
+                        )}
+                      >
+                        {token.label}
+                        {token.paused && (
+                          <span className='rounded bg-amber-500/15 px-1 py-0.5 font-sans text-[10px] leading-none font-semibold'>
+                            {t('Paused')}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {hasResolutionPrices && (
+                <div className='bg-card flex min-w-0 flex-col gap-2 px-3.5 py-3'>
+                  <span className='text-muted-foreground inline-flex items-center gap-1.5 text-[11px] leading-4 font-medium'>
+                    <Tag
+                      aria-hidden
+                      className='text-muted-foreground/75 size-3.5 shrink-0'
+                    />
+                    {t('Resolution prices')}
+                  </span>
+                  <div className='flex min-w-0 flex-wrap gap-1.5'>
+                    {formattedResolutionPrices.map((entry) => (
+                      <span
+                        key={entry.key}
+                        className={cn(
+                          'inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1 text-xs leading-4',
+                          entry.paused
+                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-300'
+                            : 'border-border/70 bg-muted/35'
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'font-mono font-medium',
+                            entry.paused
+                              ? 'text-amber-700/90 dark:text-amber-300/90'
+                              : 'text-muted-foreground'
+                          )}
+                        >
+                          {entry.resolution}
+                        </span>
+                        <span
+                          className={cn(
+                            'font-mono font-semibold tabular-nums',
+                            entry.paused
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-foreground'
+                          )}
+                        >
+                          {entry.formatted}
+                        </span>
+                        {priceUnitLabel && (
+                          <span
+                            className={cn(
+                              'font-mono text-[11px] font-normal',
+                              entry.paused
+                                ? 'text-amber-700/75 dark:text-amber-300/75'
+                                : 'text-muted-foreground/75'
+                            )}
+                          >
+                            / {priceUnitLabel}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {(cardNotice || notes.length > 0) && (
+            <div className='bg-muted/20 flex flex-col gap-2 px-3.5 py-3'>
+              {cardNotice && (
+                <div className='flex min-w-0 items-start gap-2'>
+                  <Info
+                    aria-hidden
+                    className='mt-0.5 size-3.5 shrink-0 text-blue-500'
+                  />
+                  <div className='min-w-0 flex-1 space-y-0.5'>
+                    <div className='text-muted-foreground text-[11px] leading-4 font-medium'>
+                      {t('Card notice')}
+                    </div>
+                    <p className='text-foreground/90 text-xs leading-relaxed break-words whitespace-normal'>
+                      {cardNotice}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {notes.length > 0 && (
+                <div
+                  className={cn(
+                    'flex min-w-0 flex-wrap items-center gap-1.5',
+                    cardNotice && 'border-border/50 border-t pt-2'
+                  )}
+                >
+                  <span className='text-muted-foreground mr-1 text-[11px] leading-4 font-medium'>
+                    {t('Note')}
+                  </span>
+                  {notes.map((note) => (
+                    <span
+                      key={note.key}
+                      className='border-border/60 bg-background/80 text-foreground/85 inline-flex items-center rounded-md border px-2 py-0.5 text-xs leading-4'
+                    >
+                      {note.text}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ModelBackendDetailsSection(props: {
+  model: PricingModel
+  tokenUnit: TokenUnit
+  showRechargePrice: boolean
+  priceRate: number
+  usdExchangeRate: number
+}) {
   return (
     <>
+      <ModelCardSpecsSection
+        model={props.model}
+        tokenUnit={props.tokenUnit}
+        showRechargePrice={props.showRechargePrice}
+        priceRate={props.priceRate}
+        usdExchangeRate={props.usdExchangeRate}
+      />
       <ModelBackendQuickStats model={props.model} />
       <ModelBackendSignalsSection model={props.model} />
       <ModelBackendProviderSection model={props.model} />
@@ -599,41 +1013,71 @@ function ModelBackendDetailsSection(props: { model: PricingModel }) {
 // Model header (always visible above the detail sections)
 // ----------------------------------------------------------------------------
 
-function ModelHeader(props: { model: PricingModel }) {
+function ModelHeader(props: {
+  model: PricingModel
+  onTryModel?: (modelName: string) => void
+}) {
   const { t } = useTranslation()
   const model = props.model
+  const modality = getModelSquareModality(model)
   const modelIconKey = model.icon || model.vendor_icon
   const modelIcon = modelIconKey ? getLobeIcon(modelIconKey, 20) : null
-  const description = model.description || model.vendor_description || null
+  const description =
+    model.description?.trim() || model.vendor_description?.trim()
 
   return (
-    <header className='pb-4'>
-      <div className='flex items-center gap-2.5'>
-        {modelIcon}
-        <h1 className='font-mono text-xl font-bold tracking-tight sm:text-2xl'>
-          {model.model_name}
-        </h1>
-        <CopyButton
-          value={model.model_name || ''}
-          className='size-6'
-          iconClassName='size-3'
-          tooltip={t('Copy model name')}
-          successTooltip={t('Copied!')}
-          aria-label={t('Copy model name')}
-        />
-      </div>
-      <div className='mt-1 flex flex-wrap items-center gap-1.5 text-xs'>
-        {model.vendor_name && (
-          <span className='text-muted-foreground'>{model.vendor_name}</span>
+    <header className='model-hero pb-2' data-modality={modality}>
+      <div className='catalog-illustration' aria-hidden />
+      <div className='model-hero-content min-w-0'>
+        <div className='flex flex-wrap items-center justify-between gap-2.5'>
+          <div className='flex min-w-0 items-center gap-2.5'>
+            {modelIcon && (
+              <span className='model-hero-logo shrink-0' aria-hidden>
+                {modelIcon}
+              </span>
+            )}
+            <h1 className='min-w-0 font-mono text-xl font-bold tracking-tight [overflow-wrap:anywhere] sm:text-2xl'>
+              {model.model_name}
+            </h1>
+            <CopyButton
+              value={model.model_name || ''}
+              className='size-6'
+              iconClassName='size-3'
+              tooltip={t('Copy model name')}
+              successTooltip={t('Copied!')}
+              aria-label={t('Copy model name')}
+            />
+          </div>
+          {props.onTryModel && (
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              className='sky-primary h-auto min-h-8 max-w-full gap-1.5 py-1.5 text-xs wrap-anywhere whitespace-normal'
+              onClick={() => props.onTryModel?.(model.model_name || '')}
+            >
+              <Play className='size-3.5' />
+              {t('Try in Playground')}
+            </Button>
+          )}
+        </div>
+        <div className='mt-2 flex flex-wrap items-center gap-1.5 text-xs'>
+          <span className='model-category hidden'>
+            {getModalityLabels(t)[modality]}
+          </span>
+          {model.vendor_name && (
+            <span className='text-muted-foreground [overflow-wrap:anywhere]'>
+              {model.vendor_name}
+            </span>
+          )}
+          <ModelBillingModeBadge model={model} />
+        </div>
+        {description && (
+          <p className='text-muted-foreground mt-2 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap'>
+            {description}
+          </p>
         )}
-        <span className='text-muted-foreground/30'>·</span>
-        <ModelBillingModeBadge model={model} />
       </div>
-      {description && (
-        <p className='text-muted-foreground mt-2 text-sm leading-relaxed'>
-          {description}
-        </p>
-      )}
     </header>
   )
 }
@@ -1122,6 +1566,18 @@ function ProviderGroupPricingSection(
     }
     return types
   }, [props.model, t])
+  const cardSpecs = useMemo(
+    () => parseModelCardTags(props.model.tags ?? ''),
+    [props.model.tags]
+  )
+  const resolutionOverrides = useMemo(
+    () =>
+      getResolutionPriceOverrides(
+        cardSpecs.resolutionPrices,
+        props.model.resolution_prices
+      ),
+    [cardSpecs.resolutionPrices, props.model.resolution_prices]
+  )
 
   if (availableGroups.length === 0) {
     return (
@@ -1145,12 +1601,26 @@ function ProviderGroupPricingSection(
   )
 
   if (isDynamicPricingModel(props.model)) {
-    const dynamicTiers = props.model.billing_usage_schema
+    const baseDynamicTiers = props.model.billing_usage_schema
       ? getTaskPricingDisplayTiers(
           props.model.billing_expr,
-          props.model.billing_usage_schema
+          props.model.billing_usage_schema,
+          cardSpecs.resolutions
         )
       : getDynamicPricingTiers(props.model)
+    const dynamicTiers = baseDynamicTiers.map((tier) => {
+      if (!('unitPrices' in tier)) return tier
+      const taskTier = tier as ParsedTaskTier
+      const override = getResolutionPriceOverride(taskTier, resolutionOverrides)
+      if (!override) return tier
+      return {
+        ...taskTier,
+        unitPrices: {
+          ...taskTier.unitPrices,
+          [override.field]: override.price,
+        },
+      }
+    })
     const hasRequestPrice = dynamicTiers.some(
       (tier) => !('unitPrices' in tier) && tier.billingUnit === 'request'
     )
@@ -1481,20 +1951,22 @@ function ProviderGroupPricingSection(
   )
 }
 
-const TAB_VALUES = ['overview', 'performance', 'api'] as const
-type TabValue = (typeof TAB_VALUES)[number]
+const BASE_TAB_VALUES = ['overview', 'performance', 'api'] as const
+type TabValue = (typeof BASE_TAB_VALUES)[number] | 'doc'
 
 const TAB_META: Record<
   TabValue,
   { icon: React.ComponentType<{ className?: string }>; labelKey: string }
 > = {
   overview: { icon: Info, labelKey: 'Overview' },
+  doc: { icon: FileText, labelKey: 'Docs' },
   performance: { icon: HeartPulse, labelKey: 'Performance' },
   api: { icon: Code2, labelKey: 'API' },
 }
 
 export interface ModelDetailsContentProps {
   model: PricingModel
+  selectedGroup?: string
   groupRatio: Record<string, number>
   usableGroup: Record<string, { desc: string; ratio: number }>
   endpointMap: Record<string, { path?: string; method?: string }>
@@ -1503,6 +1975,7 @@ export interface ModelDetailsContentProps {
   usdExchangeRate: number
   tokenUnit: TokenUnit
   showRechargePrice?: boolean
+  onTryModel?: (modelName: string) => void
 }
 
 export function ModelDetailsContent(props: ModelDetailsContentProps) {
@@ -1511,6 +1984,18 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   // The group pricing tabs list a model-level base price beside the plugin
   // prices.
   const baseModel = useMemo(() => withBasePricing(props.model), [props.model])
+  const cardSpecs = useMemo(
+    () => parseModelCardTags(baseModel.tags ?? ''),
+    [baseModel.tags]
+  )
+  const resolutionOverrides = useMemo(
+    () =>
+      getResolutionPriceOverrides(
+        cardSpecs.resolutionPrices,
+        baseModel.resolution_prices
+      ),
+    [cardSpecs.resolutionPrices, baseModel.resolution_prices]
+  )
 
   const isDynamic =
     baseModel.billing_mode === 'tiered_expr' && Boolean(baseModel.billing_expr)
@@ -1518,29 +2003,52 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
   const simpleTaskPricing = hasSimpleTaskPricing(baseModel)
   const taskTiers = getTaskPricingDisplayTiers(
     baseModel.billing_expr,
-    baseModel.billing_usage_schema
+    baseModel.billing_usage_schema,
+    cardSpecs.resolutions
   )
   const showBasePrices =
     !baseModel.billing_usage_schema ||
     simpleTaskPricing ||
     taskTiers.length === 0
 
-  return (
-    <div className='@container/details space-y-4'>
-      <ModelHeader model={props.model} />
+  const hasDoc = Boolean(props.model.has_doc)
+  const visibleTabs: TabValue[] = hasDoc
+    ? ['overview', 'doc', 'performance', 'api']
+    : [...BASE_TAB_VALUES]
+  const [activeTab, setActiveTab] = useState<TabValue>('overview')
+  const resolvedTab: TabValue =
+    activeTab === 'doc' && !hasDoc ? 'overview' : activeTab
 
-      <Tabs defaultValue='overview' className='gap-4'>
-        <TabsList className='bg-muted/60 grid w-full grid-cols-3 gap-1 rounded-lg p-1 group-data-horizontal/tabs:h-auto'>
-          {TAB_VALUES.map((value) => {
+  return (
+    <div className='model-details @container/details min-w-0 space-y-4'>
+      <ModelHeader model={props.model} onTryModel={props.onTryModel} />
+
+      <Tabs
+        key={props.model.model_name}
+        value={resolvedTab}
+        onValueChange={(value) => setActiveTab(value as TabValue)}
+        className='gap-4'
+      >
+        <TabsList
+          aria-label={t('Model details')}
+          className={cn(
+            'bg-muted/60 grid w-full gap-1 rounded-xl p-1 group-data-horizontal/tabs:h-auto',
+            hasDoc ? 'grid-cols-2 @md/details:grid-cols-4' : 'grid-cols-3'
+          )}
+        >
+          {visibleTabs.map((value) => {
             const Icon = TAB_META[value].icon
             return (
               <TabsTrigger
                 key={value}
                 value={value}
-                className='h-8 min-w-0 gap-1.5 rounded-md px-3 text-xs sm:text-sm'
+                className='h-auto min-h-9 min-w-0 gap-1.5 rounded-lg px-1.5 text-xs wrap-anywhere whitespace-normal @md/details:px-3 @md/details:text-sm'
               >
-                <Icon className='size-3.5' />
-                <span className='truncate'>{t(TAB_META[value].labelKey)}</span>
+                <Icon
+                  aria-hidden
+                  className='hidden size-3.5 @md/details:block'
+                />
+                <span>{t(TAB_META[value].labelKey)}</span>
               </TabsTrigger>
             )
           })}
@@ -1549,7 +2057,19 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
         <TabsContent value='overview' className='space-y-6 outline-none'>
           <OverviewSummaryGrid model={props.model} />
 
-          <section className='bg-card/60 space-y-5 rounded-xl border p-4 shadow-sm'>
+          <ModelCostEstimator
+            model={props.model}
+            selectedGroup={props.selectedGroup}
+            priceRate={props.priceRate}
+            usdExchangeRate={props.usdExchangeRate}
+            tokenUnit={props.tokenUnit}
+            showRechargePrice={showRechargePrice}
+          />
+
+          <section
+            aria-label={t('Pricing')}
+            className='bg-card/60 space-y-5 rounded-xl border p-4 shadow-sm'
+          >
             <SectionTitle>{t('Pricing')}</SectionTitle>
             {showBasePrices && (
               <PriceSection
@@ -1565,6 +2085,8 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
                 modelName={baseModel.model_name}
                 billingExpr={baseModel.billing_expr}
                 usageSchema={baseModel.billing_usage_schema}
+                configuredResolutions={cardSpecs.resolutions}
+                taskUnitPriceOverrides={resolutionOverrides}
                 taskPriceOptions={{
                   showRechargePrice,
                   priceRate: props.priceRate,
@@ -1584,8 +2106,23 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
             />
           </section>
 
-          <ModelBackendDetailsSection model={props.model} />
+          <ModelBackendDetailsSection
+            model={props.model}
+            tokenUnit={props.tokenUnit}
+            showRechargePrice={showRechargePrice}
+            priceRate={props.priceRate}
+            usdExchangeRate={props.usdExchangeRate}
+          />
         </TabsContent>
+
+        {hasDoc && (
+          <TabsContent value='doc' className='outline-none'>
+            <ModelDetailsDoc
+              modelName={props.model.model_name}
+              enabled={resolvedTab === 'doc'}
+            />
+          </TabsContent>
+        )}
 
         <TabsContent value='performance' className='outline-none'>
           <ModelDetailsPerformance model={props.model} />
@@ -1620,14 +2157,14 @@ export function ModelDetailsDrawer(props: ModelDetailsDrawerProps) {
       <SheetContent
         side='right'
         className={sideDrawerContentClassName(
-          'sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl 2xl:max-w-5xl'
+          'model-detail-sheet sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl 2xl:max-w-5xl'
         )}
       >
         <SheetHeader className='sr-only'>
           <SheetTitle>{props.model.model_name}</SheetTitle>
           <SheetDescription>{t('Model details')}</SheetDescription>
         </SheetHeader>
-        <div className='flex-1 overflow-y-auto px-4 pt-11 pb-5 sm:px-6 sm:pt-12 sm:pb-6'>
+        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-11 pb-5 sm:px-6 sm:pt-12 sm:pb-6'>
           <ModelDetailsContent {...contentProps} />
         </div>
       </SheetContent>
@@ -1640,6 +2177,7 @@ export function ModelDetails() {
   const { modelId } = useParams({ from: '/pricing/$modelId/' })
   const search = useSearch({ from: '/pricing/$modelId/' })
   const navigate = useNavigate()
+  const isPlaygroundVisible = useIsSidebarModuleVisible('/playground')
 
   const {
     models,
@@ -1729,6 +2267,15 @@ export function ModelDetails() {
           usdExchangeRate={usdExchangeRate ?? 1}
           tokenUnit={tokenUnit}
           showRechargePrice={search.rechargePrice ?? false}
+          selectedGroup={search.group}
+          onTryModel={
+            isPlaygroundVisible
+              ? (modelName) => {
+                  if (!modelName) return
+                  navigate({ to: '/playground', search: { model: modelName } })
+                }
+              : undefined
+          }
           endpointMap={
             (endpointMap as Record<
               string,

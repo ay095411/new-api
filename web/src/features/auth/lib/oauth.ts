@@ -18,6 +18,21 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import type { SystemStatus, OAuthProvider } from '../types'
 
+/** Resolve the configured WeChat Official Account QR code URL from `/api/status`. */
+export function resolveWeChatQrCodeUrl(status: SystemStatus | null): string {
+  return (
+    status?.wechat_qrcode ||
+    status?.wechat_qr_code ||
+    status?.wechat_qrcode_image_url ||
+    status?.wechat_qr_code_image_url ||
+    status?.wechat_account_qrcode_image_url ||
+    status?.WeChatAccountQRCodeImageURL ||
+    status?.data?.wechat_qrcode ||
+    status?.data?.WeChatAccountQRCodeImageURL ||
+    ''
+  )
+}
+
 export {
   buildGitHubOAuthUrl,
   buildDiscordOAuthUrl,

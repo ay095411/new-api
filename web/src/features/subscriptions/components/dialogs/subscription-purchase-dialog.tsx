@@ -21,12 +21,14 @@ import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
+import { IconAlipay } from '@/assets/brand-icons'
 import { Dialog } from '@/components/dialog'
 import { GroupBadge } from '@/components/group-badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Combobox } from '@/components/ui/combobox'
 import { Separator } from '@/components/ui/separator'
+import { formatXunhuAmount } from '@/features/wallet/lib/format'
 import { useSystemConfig } from '@/hooks/use-system-config'
 import { formatQuota } from '@/lib/format'
 import { handleServerError } from '@/lib/handle-server-error'
@@ -51,6 +53,10 @@ interface Props {
   open: boolean
   onOpenChange: (open: boolean) => void
   plan: PlanRecord | null
+  onXunhuPay?: (request: {
+    plan_id: number
+    expected_money: string
+  }) => Promise<boolean>
   enableStripe?: boolean
   enableCreem?: boolean
   enableWaffoPancake?: boolean
@@ -85,7 +91,9 @@ export function SubscriptionPurchaseDialog(props: Props) {
     props.enableWaffoPancake && !!plan.waffo_pancake_product_id
   const hasEpay =
     props.enableOnlineTopUp && (props.epayMethods || []).length > 0
-  const hasAnyPayment = hasStripe || hasCreem || hasWaffoPancake || hasEpay
+  const alipayQuote = props.onXunhuPay ? props.plan?.xunhu_quote : undefined
+  const hasAnyPayment =
+    alipayQuote || hasStripe || hasCreem || hasWaffoPancake || hasEpay
   const totalAmount = Number(plan.total_amount || 0)
   const price = Number(plan.price_amount || 0).toFixed(2)
   const quotaPerUnit =
@@ -98,7 +106,8 @@ export function SubscriptionPurchaseDialog(props: Props) {
   )
   const userQuota = Math.max(0, Number(props.userQuota || 0))
   const allowBalancePay = plan.allow_balance_pay !== false
-  const insufficientBalance = userQuota < balanceCost
+  const balanceAvailable = props.userQuota != null
+  const insufficientBalance = balanceAvailable && userQuota < balanceCost
   const limitReached =
     (props.purchaseLimit || 0) > 0 &&
     (props.purchaseCount || 0) >= (props.purchaseLimit || 0)
@@ -234,22 +243,23 @@ export function SubscriptionPurchaseDialog(props: Props) {
           {t('Purchase Subscription')}
         </>
       }
-      contentClassName='max-sm:w-[calc(100vw-1.5rem)] sm:max-w-md'
+      headerClassName='wallet-dialog-heading'
+      contentClassName='wallet-dialog rounded-2xl max-sm:w-[calc(100vw-1.5rem)] sm:max-w-md'
       titleClassName='flex items-center gap-2'
       contentHeight='auto'
-      bodyClassName='space-y-4'
+      bodyClassName='space-y-4 wrap-anywhere'
     >
       <div className='space-y-3 sm:space-y-4'>
-        <div className='bg-muted/50 space-y-2.5 rounded-lg border p-3 sm:space-y-3 sm:p-4'>
-          <div className='flex justify-between'>
+        <div className='wallet-quote bg-muted/50 space-y-2.5 rounded-xl border p-3 sm:space-y-3 sm:p-4'>
+          <div className='flex flex-wrap justify-between gap-2'>
             <span className='text-muted-foreground text-sm'>
               {t('Plan Name')}
             </span>
-            <span className='max-w-[200px] truncate text-sm font-medium'>
+            <span className='text-sm font-semibold wrap-anywhere'>
               {plan.title}
             </span>
           </div>
-          <div className='flex items-center justify-between'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
             <span className='text-muted-foreground text-sm'>
               {t('Validity Period')}
             </span>
@@ -259,14 +269,14 @@ export function SubscriptionPurchaseDialog(props: Props) {
             </span>
           </div>
           {formatResetPeriod(plan, t) !== t('No Reset') && (
-            <div className='flex justify-between'>
+            <div className='flex flex-wrap justify-between gap-2'>
               <span className='text-muted-foreground text-sm'>
                 {t('Reset Period')}
               </span>
               <span className='text-sm'>{formatResetPeriod(plan, t)}</span>
             </div>
           )}
-          <div className='flex items-center justify-between'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
             <span className='text-muted-foreground text-sm'>
               {t('Plan Quota')}
             </span>
@@ -276,7 +286,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
             </span>
           </div>
           {plan.upgrade_group && (
-            <div className='flex items-center justify-between'>
+            <div className='flex flex-wrap items-center justify-between gap-2'>
               <span className='text-muted-foreground text-sm'>
                 {t('Upgrade Group')}
               </span>
@@ -284,9 +294,11 @@ export function SubscriptionPurchaseDialog(props: Props) {
             </div>
           )}
           <Separator />
-          <div className='flex items-center justify-between'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
             <span className='text-sm font-medium'>{t('Amount Due')}</span>
-            <span className='text-primary text-lg font-bold'>${price}</span>
+            <span className='text-primary text-xl font-bold tabular-nums'>
+              ${price}
+            </span>
           </div>
         </div>
 
@@ -299,14 +311,16 @@ export function SubscriptionPurchaseDialog(props: Props) {
           </Alert>
         )}
 
-        <div className='flex flex-col gap-2 rounded-md border p-3'>
+        <div className='flex flex-col gap-3 rounded-xl border p-3'>
           <div className='flex items-center justify-between gap-2 text-xs'>
             <span className='text-muted-foreground'>{t('Required')}</span>
             <span>{formatQuota(balanceCost)}</span>
           </div>
           <div className='flex items-center justify-between gap-2 text-xs'>
             <span className='text-muted-foreground'>{t('Available')}</span>
-            <span>{formatQuota(userQuota)}</span>
+            <span>
+              {balanceAvailable ? formatQuota(userQuota) : t('Unavailable')}
+            </span>
           </div>
           {!allowBalancePay ? (
             <Alert variant='destructive'>
@@ -323,9 +337,14 @@ export function SubscriptionPurchaseDialog(props: Props) {
           )}
           <Button
             variant='outline'
+            className='h-auto min-h-10 rounded-xl whitespace-normal'
             onClick={handlePayBalance}
             disabled={
-              paying || limitReached || !allowBalancePay || insufficientBalance
+              paying ||
+              limitReached ||
+              !allowBalancePay ||
+              !balanceAvailable ||
+              insufficientBalance
             }
           >
             {t('Pay with Balance')}
@@ -337,12 +356,51 @@ export function SubscriptionPurchaseDialog(props: Props) {
             <p className='text-muted-foreground text-xs'>
               {t('Select payment method')}
             </p>
+            {alipayQuote && (
+              <Button
+                variant='outline'
+                className='h-auto min-h-11 w-full flex-wrap justify-between whitespace-normal'
+                disabled={paying || limitReached}
+                onClick={async () => {
+                  setPaying(true)
+                  try {
+                    if (
+                      await props.onXunhuPay?.({
+                        plan_id: plan.id,
+                        expected_money: alipayQuote.money,
+                      })
+                    ) {
+                      props.onOpenChange(false)
+                    }
+                  } finally {
+                    setPaying(false)
+                  }
+                }}
+              >
+                <span className='inline-flex items-center gap-2'>
+                  <IconAlipay className='size-5 text-[#1677ff]' />
+                  {t('Alipay')}
+                </span>
+                <span className='flex flex-col items-end gap-0.5 text-end font-semibold tabular-nums'>
+                  {formatXunhuAmount(Number(alipayQuote.money))}
+                  {Number(alipayQuote.processing_fee) > 0 && (
+                    <span className='text-muted-foreground text-xs font-normal'>
+                      {t('Includes a processing fee of {{fee}}', {
+                        fee: formatXunhuAmount(
+                          Number(alipayQuote.processing_fee)
+                        ),
+                      })}
+                    </span>
+                  )}
+                </span>
+              </Button>
+            )}
             {(hasStripe || hasCreem || hasWaffoPancake) && (
-              <div className='grid grid-cols-2 gap-2 sm:flex'>
+              <div className='grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2'>
                 {hasStripe && (
                   <Button
                     variant='outline'
-                    className='flex-1'
+                    className='h-auto min-h-10 whitespace-normal'
                     onClick={handlePayStripe}
                     disabled={paying || limitReached}
                   >
@@ -352,7 +410,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
                 {hasCreem && (
                   <Button
                     variant='outline'
-                    className='flex-1'
+                    className='h-auto min-h-10 whitespace-normal'
                     onClick={handlePayCreem}
                     disabled={paying || limitReached}
                   >
@@ -362,7 +420,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
                 {hasWaffoPancake && (
                   <Button
                     variant='outline'
-                    className='flex-1'
+                    className='h-auto min-h-10 whitespace-normal'
                     onClick={handlePayWaffoPancake}
                     disabled={paying || limitReached}
                   >
@@ -374,6 +432,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
             {hasEpay && (
               <div className='grid grid-cols-[minmax(0,1fr)_auto] gap-2'>
                 <Combobox
+                  aria-label={t('Select payment method')}
                   options={(props.epayMethods || []).map((m) => ({
                     value: m.type,
                     label: m.name || m.type,
@@ -384,6 +443,7 @@ export function SubscriptionPurchaseDialog(props: Props) {
                   className='flex-1'
                 />
                 <Button
+                  className='sky-primary'
                   onClick={handlePayEpay}
                   disabled={paying || !selectedEpayMethod || limitReached}
                 >

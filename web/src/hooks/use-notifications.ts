@@ -17,11 +17,14 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { useState, useMemo } from 'react'
+import { useEffect, useState, useMemo } from 'react'
 
+import { usePricingModuleAccess } from '@/features/home/hooks/use-pricing-module'
+import { getPricingUpdates, type PricingUpdate } from '@/features/pricing/api'
 import { useStatus } from '@/hooks/use-status'
 import { getNotice } from '@/lib/api'
 import { requireServerSuccess } from '@/lib/server-error-message'
+import { useAuthStore } from '@/stores/auth-store'
 import { useNotificationStore } from '@/stores/notification-store'
 
 function hashString(input: string): string {
@@ -41,7 +44,7 @@ function hashString(input: string): string {
  * Generate a unique key for an announcement
  * Prefer backend id, fall back to a content hash so edits register
  */
-function getAnnouncementKey(item: Record<string, unknown>): string {
+function getAnnouncementKey(item: AnnouncementItem): string {
   if (!item) return ''
 
   if (item.id !== undefined && item.id !== null) {
@@ -49,143 +52,186 @@ function getAnnouncementKey(item: Record<string, unknown>): string {
   }
 
   const fingerprint = JSON.stringify({
-    publishDate: (item?.publishDate as string) || '',
-    content: ((item?.content as string) || '').trim(),
-    extra: ((item?.extra as string) || '').trim(),
-    type: (item?.type as string) || '',
-    title: ((item?.title as string) || '').trim(),
-    link: ((item?.link as string) || '').trim(),
+    publishDate: item?.publishDate || '',
+    content: (item?.content || '').trim(),
+    extra: (item?.extra || '').trim(),
+    type: item?.type || '',
+    title: (item?.title || '').trim(),
+    link: (item?.link || '').trim(),
   })
   return `hash:${hashString(fingerprint)}`
 }
 
-/**
- * Hook to manage notifications (Notice + Announcements)
- * Provides unread counts and read status management
- */
-export function useNotifications() {
-  const [popoverOpen, setPopoverOpen] = useState(false)
-  const [activeTab, setActiveTab] = useState<'notice' | 'announcements'>(
-    'notice'
-  )
+export type AnnouncementCategory = 'announcements' | 'features' | 'maintenance'
+export type NotificationTab =
+  | 'notice'
+  | AnnouncementCategory
+  | PricingUpdate['category']
 
-  // Fetch Notice from API
-  const {
-    data: noticeResponse,
-    isLoading: noticeLoading,
-    refetch: refetchNotice,
-  } = useQuery({
+interface AnnouncementItem {
+  id?: string | number
+  category?: AnnouncementCategory
+  publishDate?: string
+  content?: string
+  extra?: string
+  title?: string
+  link?: string
+  type?: string
+}
+
+export type NotificationEntry = {
+  key: string
+  publishDate?: string
+} & ({ announcement: AnnouncementItem } | { update: PricingUpdate })
+
+export function useNotifications() {
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState<NotificationTab>('notice')
+  const { status, loading: statusLoading } = useStatus()
+  const { dataAvailable } = usePricingModuleAccess()
+  const user = useAuthStore((state) => state.auth.user)
+  const showPricing = dataAvailable && status?.announcements_enabled !== false
+  const noticeQuery = useQuery({
     queryKey: ['notice'],
     queryFn: async () => requireServerSuccess(await getNotice()),
-    staleTime: 1000 * 60 * 5, // 5 minutes
+    staleTime: 5 * 60 * 1000,
   })
-
-  // Fetch Announcements from status
-  const { status, loading: statusLoading } = useStatus()
-  const announcementsEnabled = status?.announcements_enabled ?? false
-  const announcements = useMemo<Record<string, unknown>[]>(() => {
-    if (!announcementsEnabled) return []
-    return ((status?.announcements || []) as Record<string, unknown>[]).slice(
-      0,
-      20
-    )
-  }, [announcementsEnabled, status?.announcements])
-
-  // Notification store
+  const updatesQuery = useQuery({
+    queryKey: ['pricing-updates', user?.id ?? 0, user?.group ?? ''],
+    queryFn: async () => requireServerSuccess(await getPricingUpdates()).data,
+    enabled: showPricing,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    meta: { showErrorToast: false },
+  })
+  const notice = noticeQuery.data?.data?.trim() ?? ''
   const {
     lastReadNotice,
     markNoticeRead,
     markAnnouncementsRead,
-    isAnnouncementRead,
+    readAnnouncementKeys,
   } = useNotificationStore()
 
-  // Extract notice content
-  const noticeContent = noticeResponse?.success
-    ? (noticeResponse.data || '').trim()
-    : ''
-
-  // Calculate unread counts
-  const unreadCounts = useMemo(() => {
-    const noticeUnread =
-      noticeContent && noticeContent !== lastReadNotice ? 1 : 0
-
-    const announcementsUnread = announcements.filter(
-      (item: Record<string, unknown>) => {
-        const key = getAnnouncementKey(item)
-        return !isAnnouncementRead(key)
+  const entries = useMemo(() => {
+    const lists: Record<
+      Exclude<NotificationTab, 'notice'>,
+      NotificationEntry[]
+    > = {
+      announcements: [],
+      models: [],
+      prices: [],
+      features: [],
+      maintenance: [],
+    }
+    if (status?.announcements_enabled && Array.isArray(status.announcements)) {
+      for (const item of status.announcements as AnnouncementItem[]) {
+        const category =
+          item.category === 'features' || item.category === 'maintenance'
+            ? item.category
+            : 'announcements'
+        lists[category].push({
+          key: getAnnouncementKey(item),
+          publishDate: item.publishDate,
+          announcement: item,
+        })
       }
-    ).length
-
-    return {
-      notice: noticeUnread,
-      announcements: announcementsUnread,
-      total: noticeUnread + announcementsUnread,
     }
-  }, [noticeContent, lastReadNotice, announcements, isAnnouncementRead])
+    if (showPricing) {
+      for (const update of updatesQuery.data ?? []) {
+        if (update.category !== 'models' && update.category !== 'prices') {
+          continue
+        }
+        lists[update.category].push({
+          key: `pricing:${update.id}`,
+          publishDate: update.publishDate,
+          update,
+        })
+      }
+    }
+    return lists
+  }, [
+    status?.announcements,
+    status?.announcements_enabled,
+    showPricing,
+    updatesQuery.data,
+  ])
 
-  const markAnnouncementsAsRead = () => {
-    if (announcements.length > 0) {
-      const allKeys = announcements.map((item: Record<string, unknown>) =>
-        getAnnouncementKey(item)
+  const unread = useMemo(() => {
+    const seen = new Set(readAnnouncementKeys)
+    const unreadByTab: Record<NotificationTab, string[]> = {
+      notice: notice && notice !== lastReadNotice ? ['notice'] : [],
+      announcements: [],
+      models: [],
+      prices: [],
+      features: [],
+      maintenance: [],
+    }
+    for (const category of Object.keys(entries) as (keyof typeof entries)[]) {
+      unreadByTab[category] = entries[category]
+        .map((item) => item.key)
+        .filter((key) => !seen.has(key))
+    }
+    return unreadByTab
+  }, [entries, lastReadNotice, notice, readAnnouncementKeys])
+
+  const activeTab =
+    !showPricing && (selected === 'models' || selected === 'prices')
+      ? 'notice'
+      : selected
+  const pricingTab = activeTab === 'models' || activeTab === 'prices'
+  let loading = statusLoading
+  if (activeTab === 'notice') loading = noticeQuery.isLoading
+  if (pricingTab) loading = updatesQuery.isLoading
+  const query = pricingTab ? updatesQuery : noticeQuery
+  const retry =
+    (pricingTab || activeTab === 'notice') && query.isError
+      ? query.refetch
+      : undefined
+
+  useEffect(() => {
+    if (!open || loading || retry || !unread[activeTab].length) return
+    if (activeTab === 'notice') markNoticeRead(notice)
+    else markAnnouncementsRead(unread[activeTab])
+  }, [
+    open,
+    activeTab,
+    loading,
+    retry,
+    notice,
+    unread,
+    markNoticeRead,
+    markAnnouncementsRead,
+  ])
+
+  const onOpenChange = (next: boolean) => {
+    if (next) {
+      const nextUnread = (Object.keys(unread) as NotificationTab[]).find(
+        (tab) => unread[tab].length
       )
-      markAnnouncementsRead(allKeys)
+      const populated = (Object.keys(entries) as (keyof typeof entries)[]).find(
+        (tab) => entries[tab].length
+      )
+      const fallback = notice ? 'notice' : (populated ?? 'notice')
+      setSelected(nextUnread ?? fallback)
     }
-  }
-
-  // Handle popover open
-  const handleOpenPopover = (tab?: 'notice' | 'announcements') => {
-    const nextTab = tab || activeTab
-
-    // Mark currently visible content as read when opening the notification center
-    if (noticeContent) {
-      markNoticeRead(noticeContent)
-    }
-    if (nextTab === 'announcements') {
-      markAnnouncementsAsRead()
-    }
-
-    setActiveTab(nextTab)
-    setPopoverOpen(true)
-  }
-
-  const handlePopoverOpenChange = (open: boolean) => {
-    if (open) {
-      handleOpenPopover(activeTab)
-      return
-    }
-
-    setPopoverOpen(false)
-  }
-
-  // Handle tab change - mark announcements as read when switching to that tab
-  const handleTabChange = (tab: 'notice' | 'announcements') => {
-    setActiveTab(tab)
-
-    if (tab === 'announcements') {
-      markAnnouncementsAsRead()
-    }
+    setOpen(next)
   }
 
   return {
-    // Data
-    notice: noticeContent,
-    announcements,
-    loading: noticeLoading || statusLoading,
-
-    // Unread counts
-    unreadCount: unreadCounts.total,
-    unreadNoticeCount: unreadCounts.notice,
-    unreadAnnouncementsCount: unreadCounts.announcements,
-
-    // Popover state
-    popoverOpen,
-    setPopoverOpen: handlePopoverOpenChange,
+    open,
+    onOpenChange,
     activeTab,
-    setActiveTab: handleTabChange,
-
-    // Actions
-    openPopover: handleOpenPopover,
-    closePopover: () => setPopoverOpen(false),
-    refetchNotice,
+    setActiveTab: setSelected,
+    entries,
+    showPricing,
+    updatesCheckedAt: updatesQuery.dataUpdatedAt,
+    unread,
+    unreadCount: Object.values(unread).reduce(
+      (sum, keys) => sum + keys.length,
+      0
+    ),
+    notice,
+    loading,
+    retry,
   }
 }

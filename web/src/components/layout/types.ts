@@ -19,12 +19,15 @@ For commercial licensing, please contact support@quantumnous.com
 import type { LinkProps } from '@tanstack/react-router'
 import type { TFunction } from 'i18next'
 
+export type NavBadgeVariant = 'amber' | 'emerald'
+
 /**
  * Base navigation item type
  */
 type BaseNavItem = {
   title: string
   badge?: string
+  badgeVariant?: NavBadgeVariant
   icon?: React.ElementType
   activeUrls?: (LinkProps['to'] | (string & {}))[]
   configUrls?: (LinkProps['to'] | (string & {}))[]
@@ -34,6 +37,11 @@ type BaseNavItem = {
    * `useSidebarView`). Route-level guards still enforce access independently.
    */
   requiredRole?: number
+  /**
+   * Open the destination in a new tab. Used by entries that leave the SPA right
+   * away (the infinite canvas hand-off), so the site stays open behind them.
+   */
+  newTab?: boolean
 }
 
 /**
@@ -97,6 +105,10 @@ export type TopNavLink = {
   disabled?: boolean
   requiresAuth?: boolean
   external?: boolean
+  /** Render as a new-tab anchor even though `href` is an in-app route. */
+  newTab?: boolean
+  badge?: string
+  badgeVariant?: NavBadgeVariant
 }
 
 /**

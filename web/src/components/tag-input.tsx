@@ -17,12 +17,24 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { X } from 'lucide-react'
-import { useState, useRef, type KeyboardEvent } from 'react'
+import {
+  useState,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+
+export interface TagBadgeSlotProps {
+  className?: string
+  style?: CSSProperties
+  prefix?: ReactNode
+}
 
 interface TagInputProps {
   value: string[]
@@ -30,6 +42,7 @@ interface TagInputProps {
   placeholder?: string
   className?: string
   disabled?: boolean
+  getTagBadgeProps?: (tag: string, index: number) => TagBadgeSlotProps
 }
 
 export function TagInput({
@@ -38,6 +51,7 @@ export function TagInput({
   placeholder,
   className,
   disabled = false,
+  getTagBadgeProps,
 }: TagInputProps) {
   const { t } = useTranslation()
   const placeholderText = placeholder ?? t('Add tags...')
@@ -61,7 +75,8 @@ export function TagInput({
       e.preventDefault()
       addTag(inputValue)
     } else if (e.key === 'Backspace' && !inputValue && value.length > 0) {
-      removeTag(value[value.length - 1])
+      const lastTag = value.at(-1)
+      if (lastTag) removeTag(lastTag)
     }
   }
 
@@ -79,26 +94,35 @@ export function TagInput({
       )}
       onClick={() => inputRef.current?.focus()}
     >
-      {value.map((tag) => (
-        <Badge key={tag} variant='secondary' className='gap-1 pr-1'>
-          {tag}
-          {!disabled && (
-            <Button
-              type='button'
-              variant='ghost'
-              size='icon-sm'
-              aria-label='Remove tag'
-              onClick={(e) => {
-                e.stopPropagation()
-                removeTag(tag)
-              }}
-              className='hover:bg-secondary-foreground/20 size-auto rounded-sm p-0'
-            >
-              <X className='h-3 w-3' aria-hidden='true' />
-            </Button>
-          )}
-        </Badge>
-      ))}
+      {value.map((tag, index) => {
+        const badgeProps = getTagBadgeProps?.(tag, index)
+        return (
+          <Badge
+            key={tag}
+            variant='secondary'
+            className={cn('gap-1 pr-1', badgeProps?.className)}
+            style={badgeProps?.style}
+          >
+            {badgeProps?.prefix}
+            {tag}
+            {!disabled && (
+              <Button
+                type='button'
+                variant='ghost'
+                size='icon-sm'
+                aria-label='Remove tag'
+                onClick={(e) => {
+                  e.stopPropagation()
+                  removeTag(tag)
+                }}
+                className='hover:bg-secondary-foreground/20 size-auto rounded-sm p-0'
+              >
+                <X className='h-3 w-3' aria-hidden='true' />
+              </Button>
+            )}
+          </Badge>
+        )
+      })}
       <input
         ref={inputRef}
         type='text'

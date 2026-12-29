@@ -2,7 +2,9 @@ package controller
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
@@ -43,6 +45,10 @@ func GetPricing(c *gin.Context) {
 	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 	usableGroup := service.GetUserUsableGroups(userGroup)
 	pricing := filterPricingByUsableGroups(model.GetPricing(), usableGroup)
+	if c.Query("view") == "updates" {
+		common.ApiSuccess(c, model.VisiblePricingUpdates(pricing))
+		return
+	}
 	groupRatio := ratio_setting.GetGroupRatioCopy()
 	for group := range groupRatio {
 		if _, ok := usableGroup[group]; !ok {
@@ -66,6 +72,31 @@ func GetPricing(c *gin.Context) {
 		"auto_groups":        service.GetUserAutoGroup(userGroup),
 		"model_order":        service.BuildModelSquareOrder(pricing),
 		"pricing_version":    "a42d372ccf0b5dd13ecf71203521f9d2",
+	})
+}
+
+// GetPricingModelDoc returns the Markdown documentation for a visible model on demand.
+func GetPricingModelDoc(c *gin.Context) {
+	modelName := strings.TrimSpace(c.Query("model"))
+	if modelName == "" {
+		common.ApiErrorStatus(c, http.StatusBadRequest, common.NewMessage("Model name cannot be empty"))
+		return
+	}
+	userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+	usableGroup := service.GetUserUsableGroups(userGroup)
+	visible := filterPricingByUsableGroups(model.GetPricing(), usableGroup)
+	if !slices.ContainsFunc(visible, func(item model.Pricing) bool { return item.ModelName == modelName }) {
+		common.ApiErrorStatus(c, http.StatusNotFound, common.NewMessage("Model not found"))
+		return
+	}
+	doc, err := model.GetModelDocByName(modelName)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, gin.H{
+		"model_name": modelName,
+		"doc":        doc,
 	})
 }
 

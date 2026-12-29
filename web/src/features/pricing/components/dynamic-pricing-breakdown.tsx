@@ -57,6 +57,7 @@ import {
   type DynamicPriceLabelKind,
   type DynamicPriceOptions,
 } from '../lib/dynamic-price'
+import { getResolutionPriceOverride } from '../lib/resolution-price'
 import { getTaskPricingDisplayTiers } from '../lib/task-matrix-display'
 import {
   taskPriceLabel,
@@ -92,6 +93,10 @@ type DynamicPricingBreakdownProps = {
    */
   compact?: boolean
   usageSchema?: BillingUsageSchema
+  /** Restricts task resolution breakdown rows to configured supported resolutions. */
+  configuredResolutions?: readonly string[]
+  /** Configured per-resolution prices that replace matching task tier unit prices. */
+  taskUnitPriceOverrides?: Map<string, number>
   taskPriceOptions?: Pick<
     DynamicPriceOptions,
     'showRechargePrice' | 'priceRate' | 'usdExchangeRate'
@@ -295,6 +300,8 @@ export function DynamicPricingBreakdown({
   hideCacheColumns = false,
   compact = false,
   usageSchema,
+  configuredResolutions,
+  taskUnitPriceOverrides,
   taskPriceOptions,
   usageFacts,
 }: DynamicPricingBreakdownProps) {
@@ -318,7 +325,11 @@ export function DynamicPricingBreakdown({
   const { tiers, ruleGroups } = useMemo(() => {
     const split = splitBillingExprAndRequestRules(expr)
     const parsedTiers = usageSchema
-      ? getTaskPricingDisplayTiers(split.billingExpr, usageSchema)
+      ? getTaskPricingDisplayTiers(
+          split.billingExpr,
+          usageSchema,
+          configuredResolutions
+        )
       : parseTiersFromExpr(split.billingExpr)
     let parsedRules =
       requestRules != null
@@ -340,7 +351,7 @@ export function DynamicPricingBreakdown({
       tiers: parsedTiers,
       ruleGroups: parsedRules || [],
     }
-  }, [expr, usageSchema, requestRules])
+  }, [expr, usageSchema, configuredResolutions, requestRules])
 
   const hasTiers = tiers.length > 0
   const hasRules = ruleGroups.length > 0
@@ -396,8 +407,15 @@ export function DynamicPricingBreakdown({
           labelKind: 'schema' as const,
           unit: definition.unit as BillingUsageUnit,
           unitLabel: definition.unitLabel,
-          value: (tier: BreakdownTier) =>
-            isTaskBreakdownTier(tier) ? Number(tier.unitPrices[field] || 0) : 0,
+          value: (tier: BreakdownTier) => {
+            if (!isTaskBreakdownTier(tier)) return 0
+            const override = getResolutionPriceOverride(
+              tier,
+              taskUnitPriceOverrides
+            )
+            if (override?.field === field) return override.price
+            return Number(tier.unitPrices[field] || 0)
+          },
         }))
       if (
         tiers.some((tier) => isTaskBreakdownTier(tier) && tier.constant > 0)

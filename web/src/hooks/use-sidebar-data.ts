@@ -18,11 +18,13 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   Activity,
+  Bike,
   Box,
   ClipboardList,
   CreditCard,
   FileText,
   FlaskConical,
+  Frame,
   Key,
   LayoutDashboard,
   ListTodo,
@@ -41,6 +43,8 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarBadges, SidebarData } from '@/components/layout/types'
+import { useStatus } from '@/hooks/use-status'
+import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
 import { ROLE } from '@/lib/roles'
 
 /**
@@ -51,6 +55,15 @@ import { ROLE } from '@/lib/roles'
  */
 export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
   const { t } = useTranslation()
+  const { status } = useStatus()
+  // The infinite canvas runs on its own site, so the entry only exists once the
+  // administrator configures its address.
+  const canvasLink =
+    typeof status?.canvas_link === 'string' ? status.canvas_link.trim() : ''
+  const navModules = parseHeaderNavModulesFromStatus(
+    status as Record<string, unknown> | null
+  )
+  const pelicanEnabled = navModules.pelican?.enabled !== false
 
   return {
     navGroups: [
@@ -89,6 +102,18 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             url: '/keys',
             icon: Key,
           },
+          ...(canvasLink
+            ? [
+                {
+                  title: t('Infinite canvas'),
+                  url: '/canvas',
+                  icon: Frame,
+                  // The hand-off page leaves the SPA at once; keep this tab.
+                  newTab: true,
+                  badge: t('Beta'),
+                },
+              ]
+            : []),
           {
             title: t('Usage Logs'),
             url: '/usage-logs/common',
@@ -106,6 +131,17 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             configUrls: ['/usage-logs/drawing', '/usage-logs/task'],
             icon: ListTodo,
           },
+          ...(pelicanEnabled
+            ? [
+                {
+                  title: t('Pelican test'),
+                  url: '/pelican',
+                  icon: Bike,
+                  badge: t('New'),
+                  badgeVariant: 'emerald' as const,
+                },
+              ]
+            : []),
         ],
       },
       {

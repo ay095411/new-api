@@ -14,6 +14,13 @@ var (
 		"dall-e-2",
 		"prefix:dall-e", // Deprecated upstream models; retained for compatible routes.
 		"gpt-image-",
+		// Google's "Nano Banana" image family. Aggregators expose it under
+		// several spellings and usually ship no model metadata, so the name is
+		// the only hint that separates it from ordinary chat models.
+		"nano-banana",
+		"nano_banana",
+		"nano banana",
+		"nanobanana",
 		"qwen-image",
 		"z-image",
 		"wan2.7-image-pro",
