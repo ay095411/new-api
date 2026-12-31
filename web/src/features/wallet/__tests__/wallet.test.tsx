@@ -30,6 +30,7 @@ import { createInstance } from 'i18next'
 import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import type { SystemStatus } from '@/features/auth/types'
 import en from '@/i18n/locales/en.json'
 import { api } from '@/lib/api'
 import { formatQuota } from '@/lib/format'
@@ -51,6 +52,7 @@ function renderWallet(
   options: {
     topup?: Record<string, unknown>
     account?: Record<string, number>
+    status?: Partial<SystemStatus>
     showReferral?: boolean
     pendingPlans?: Promise<void>
     plans?: {
@@ -64,7 +66,7 @@ function renderWallet(
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
   })
-  client.setQueryData(STATUS_QUERY_KEY, { price: 1 })
+  client.setQueryData(STATUS_QUERY_KEY, { price: 1, ...options.status })
   const data: Record<string, unknown> = {
     '/api/user/self': {
       quota: 5000000,
@@ -196,23 +198,126 @@ it('keeps long balance and subscription details readable with large text', async
   ).toBeEnabled()
 })
 
-it('follows the interface language for API request counts and falls back for invalid locales', async () => {
-  renderWallet({ account: { request_count: 1234567 } })
+it('distinguishes valid and total referrals and describes the active reward policy', async () => {
+  renderWallet({
+    account: {
+      invitee_count: 7,
+      aff_count: 3,
+      aff_quota: 500000,
+      aff_history_quota: 750000,
+    },
+    status: {
+      inviter_reward_quota: 250000,
+      invitation_policy: {
+        enabled: true,
+        max_per_ip: 1,
+        window_days: 0,
+        block_same_ip: true,
+      },
+    },
+  })
+  const card = within(
+    await screen.findByRole('region', { name: 'Referral Program' })
+  )
+  expect(card.getByRole('group', { name: 'Total invites' })).toHaveTextContent(
+    '7'
+  )
+  expect(card.getByRole('group', { name: 'Valid invites' })).toHaveTextContent(
+    '3'
+  )
+  expect(card.getByRole('group', { name: 'Pending' })).toHaveTextContent(
+    formatQuota(500000)
+  )
+  expect(card.getByRole('group', { name: 'Total Earned' })).toHaveTextContent(
+    formatQuota(750000)
+  )
+  expect(card.getByText(/eligible signup/)).toHaveTextContent(
+    formatQuota(250000)
+  )
+  expect(card.getByText(/Unlimited eligible referrals/)).toBeVisible()
+  expect(card.getByText(/lifetime limit is 1 per signup IP/)).toBeVisible()
+  expect(card.getByText(/different signup IPs/)).toBeVisible()
+  expect(card.getByText(/bulk signups/)).toBeVisible()
+})
+
+it('keeps previous earnings available without advertising a disabled reward', async () => {
+  renderWallet({
+    account: { aff_quota: 500000 },
+    status: { inviter_reward_quota: 0 },
+  })
+  const card = within(
+    await screen.findByRole('region', { name: 'Referral Program' })
+  )
+  expect(
+    card.getByText('Referral rewards are currently disabled.')
+  ).toBeVisible()
+  expect(
+    card.getByRole('button', { name: 'Transfer to Balance' })
+  ).toBeEnabled()
+  expect(card.getByRole('group', { name: 'Total invites' })).toHaveTextContent(
+    '-'
+  )
+  expect(card.getByRole('group', { name: 'Total Earned' })).toHaveTextContent(
+    '-'
+  )
+  expect(card.queryByText(/eligible signup/)).not.toBeInTheDocument()
+})
+
+it('shows the 24-hour per-inviter cap and supports invitee-only referral rewards', async () => {
+  renderWallet({
+    account: { aff_quota: 0, invitee_count: 1, aff_count: 0 },
+    status: {
+      inviter_reward_quota: 0,
+      invitee_reward_quota: 100000,
+      invitation_policy: {
+        enabled: true,
+        max_per_ip: 1,
+        window_days: 0,
+        block_same_ip: true,
+        max_per_inviter_per_day: 5,
+      },
+    },
+  })
+  const card = within(
+    await screen.findByRole('region', { name: 'Referral Program' })
+  )
+  expect(
+    card.getByText(/Invited friends receive .* on eligible signup/)
+  ).toHaveTextContent(formatQuota(100000))
+  expect(
+    card.getByText(/Up to 5 rewarded referrals per inviter in any 24-hour/)
+  ).toBeVisible()
+  expect(
+    card.queryByText('Referral rewards are currently disabled.')
+  ).not.toBeInTheDocument()
+})
+
+it('follows the interface language for API request and referral counts and falls back for invalid locales', async () => {
+  renderWallet({
+    account: { request_count: 1234567, invitee_count: 12345, aff_count: 1234 },
+  })
   await screen.findByText('1,234,567')
-  for (const [lang, display] of [
-    ['fr', '1\u202f234\u202f567'],
-    ['zhCN', '1,234,567'],
-    ['ru', '1\u00a0234\u00a0567'],
-    ['zhTW', '1,234,567'],
-    ['vi', '1.234.567'],
-    ['ja', '1,234,567'],
-    ['en', '1,234,567'],
-    ['invalid_locale', '1,234,567'],
+  await screen.findByRole('group', { name: 'Total invites' })
+  for (const [lang, display, total, valid] of [
+    ['fr', '1\u202f234\u202f567', '12\u202f345', '1\u202f234'],
+    ['zhCN', '1,234,567', '12,345', '1,234'],
+    ['ru', '1\u00a0234\u00a0567', '12\u00a0345', '1\u00a0234'],
+    ['zhTW', '1,234,567', '12,345', '1,234'],
+    ['vi', '1.234.567', '12.345', '1.234'],
+    ['ja', '1,234,567', '12,345', '1,234'],
+    ['en', '1,234,567', '12,345', '1,234'],
+    ['invalid_locale', '1,234,567', '12,345', '1,234'],
   ]) {
     await act(() => i18n.changeLanguage(lang))
     expect(
       screen.getByText(display, { normalizer: (value) => value })
     ).toBeVisible()
+    expect(
+      screen.getByRole('group', { name: i18n.t('Total invites') }).textContent
+    ).toContain(total)
+    expect(
+      screen.getByRole('group', { name: i18n.t('Valid invites') }).textContent
+    ).toContain(valid)
   }
 })
 

@@ -89,15 +89,39 @@ export function isPerCallBilling(modelPrice?: number): boolean {
 }
 
 /**
- * Get default time range (today 00:00:00 to now + 1 hour)
+ * Get default time range (full current day: today 00:00:00 to 23:59:59.999)
  */
 export function getDefaultTimeRange(): { start: Date; end: Date } {
   const now = new Date()
   const start = new Date(now)
   start.setHours(0, 0, 0, 0)
-  const end = new Date(now.getTime() + 3600 * 1000) // +1 hour
+  const end = new Date(now)
+  end.setHours(23, 59, 59, 999)
 
   return { start, end }
+}
+
+/**
+ * Check whether the given range matches today's full day (00:00:00 ~ 23:59:59)
+ */
+export function isDefaultTodayRange(start?: Date, end?: Date): boolean {
+  if (!start || !end) return false
+  const now = new Date()
+  const isSameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+
+  return (
+    isSameDay(start, now) &&
+    isSameDay(end, now) &&
+    start.getHours() === 0 &&
+    start.getMinutes() === 0 &&
+    start.getSeconds() === 0 &&
+    end.getHours() === 23 &&
+    end.getMinutes() === 59 &&
+    end.getSeconds() === 59
+  )
 }
 
 /**

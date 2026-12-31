@@ -32,6 +32,12 @@ import type {
 // Filter Building Functions
 // ============================================================================
 
+function trimFilterValue(value?: unknown): string | undefined {
+  if (value == null) return undefined
+  const trimmed = String(value).trim()
+  return trimmed ? trimmed : undefined
+}
+
 /**
  * Build search params from filters based on log category
  */
@@ -39,39 +45,46 @@ export function buildSearchParams(
   filters: LogFilters,
   logCategory: LogCategory
 ): Record<string, unknown> {
+  const channel = trimFilterValue(filters.channel)
   const baseParams: Record<string, unknown> = {
     ...(filters.startTime && { startTime: filters.startTime.getTime() }),
     ...(filters.endTime && { endTime: filters.endTime.getTime() }),
-    ...(filters.channel && { channel: filters.channel }),
+    ...(channel && { channel }),
   }
 
   switch (logCategory) {
     case 'common': {
       const commonFilters = filters as CommonLogFilters
+      const model = trimFilterValue(commonFilters.model)
+      const token = trimFilterValue(commonFilters.token)
+      const group = trimFilterValue(commonFilters.group)
+      const username = trimFilterValue(commonFilters.username)
+      const requestId = trimFilterValue(commonFilters.requestId)
+      const upstreamRequestId = trimFilterValue(commonFilters.upstreamRequestId)
       return {
         ...baseParams,
-        ...(commonFilters.model && { model: commonFilters.model }),
-        ...(commonFilters.token && { token: commonFilters.token }),
-        ...(commonFilters.group && { group: commonFilters.group }),
-        ...(commonFilters.username && { username: commonFilters.username }),
-        ...(commonFilters.requestId && { requestId: commonFilters.requestId }),
-        ...(commonFilters.upstreamRequestId && {
-          upstreamRequestId: commonFilters.upstreamRequestId,
-        }),
+        ...(model && { model }),
+        ...(token && { token }),
+        ...(group && { group }),
+        ...(username && { username }),
+        ...(requestId && { requestId }),
+        ...(upstreamRequestId && { upstreamRequestId }),
       }
     }
     case 'drawing': {
       const drawingFilters = filters as DrawingLogFilters
+      const mjId = trimFilterValue(drawingFilters.mjId)
       return {
         ...baseParams,
-        ...(drawingFilters.mjId && { filter: drawingFilters.mjId }),
+        ...(mjId && { filter: mjId }),
       }
     }
     case 'task': {
       const taskFilters = filters as TaskLogFilters
+      const taskId = trimFilterValue(taskFilters.taskId)
       return {
         ...baseParams,
-        ...(taskFilters.taskId && { filter: taskFilters.taskId }),
+        ...(taskId && { filter: taskId }),
       }
     }
     default:

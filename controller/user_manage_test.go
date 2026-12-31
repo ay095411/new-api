@@ -83,20 +83,30 @@ func setupManageUserTestDB(t *testing.T) *gorm.DB {
 
 func TestAdminUserInvitationList(t *testing.T) {
 	db := setupManageUserTestDB(t)
+	require.NoError(t, db.AutoMigrate(&model.InvitationReward{}))
 	users := []model.User{
 		{Id: 1, Username: "alice", AffCode: "a", AffCount: 1, AffQuota: 80, AffHistoryQuota: 120},
-		{Id: 2, Username: "bob", AffCode: "b", InviterId: 1, Group: "premium"},
-		{Id: 3, Username: "carol", AffCode: "c", InviterId: 1},
+		{Id: 2, Username: "bob", AffCode: "b", InviterId: 1, Group: "premium", RegistrationIP: "192.0.2.1"},
+		{Id: 3, Username: "carol", AffCode: "c", InviterId: 1, RegistrationIP: "2001:db8:1:2::1"},
 		{Id: 4, Username: "member1", AffCode: "d", InviterId: 2},
 		{Id: 5, Username: "orphan", AffCode: "e", InviterId: 99},
 	}
 	require.NoError(t, db.Create(&users).Error)
 	require.NoError(t, db.Delete(&users[2]).Error)
+	require.NoError(t, db.Create(&[]model.InvitationReward{
+		{UserID: 2, InviterID: 1, IP: "192.0.2.1", Status: "granted", InviterQuota: 120, InviteeQuota: 50},
+		{UserID: 3, InviterID: 1, IP: "2001:db8:1:2::/64", Status: "blocked", Reason: "ip_limit"},
+	}).Error)
 
 	type row struct {
 		model.User
-		InviterUsername string `json:"inviter_username"`
-		InviteeCount    int64  `json:"invitee_count"`
+		InviterUsername    string `json:"inviter_username"`
+		InviteeCount       int64  `json:"invitee_count"`
+		RegistrationIP     string `json:"registration_ip"`
+		RewardStatus       string `json:"invitation_reward_status"`
+		RewardQuota        int    `json:"invitation_reward_quota"`
+		RewardInviteeQuota int    `json:"invitation_reward_invitee_quota"`
+		RewardReason       string `json:"invitation_reward_reason"`
 	}
 	for _, tc := range []struct {
 		query string
@@ -110,6 +120,9 @@ func TestAdminUserInvitationList(t *testing.T) {
 		{"inviter_id=1&p=2&page_size=1", 2, []int{2}},
 		{"inviter_id=1&status=-1", 1, []int{3}},
 		{"inviter_id=2&keyword=member", 1, []int{4}},
+		{"registration_ip=192.0.2.1", 1, []int{2}},
+		{"registration_ip=2001:db8:1:2::9", 1, []int{3}},
+		{"sort_by=aff_history_quota&sort_order=desc", 5, []int{1, 5, 4, 3, 2}},
 		{"inviter=missing", 0, []int{}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {
@@ -130,6 +143,22 @@ func TestAdminUserInvitationList(t *testing.T) {
 			require.Len(t, response.Data.Items, len(tc.ids))
 			for i, item := range response.Data.Items {
 				assert.Equal(t, tc.ids[i], item.Id)
+				showAudit := strings.HasPrefix(tc.query, "inviter_id=1&") || strings.HasPrefix(tc.query, "registration_ip=")
+				if !showAudit {
+					assert.Empty(t, item.RegistrationIP)
+					assert.Empty(t, item.RewardReason)
+					assert.Empty(t, item.RewardStatus)
+				} else if item.Id == 2 {
+					assert.Equal(t, "192.0.2.1", item.RegistrationIP)
+					assert.Equal(t, "granted", item.RewardStatus)
+					assert.Equal(t, 120, item.RewardQuota)
+					assert.Equal(t, 50, item.RewardInviteeQuota)
+				} else if item.Id == 3 {
+					assert.Equal(t, "2001:db8:1:2::1", item.RegistrationIP)
+					assert.Equal(t, "blocked", item.RewardStatus)
+					assert.Equal(t, "ip_limit", item.RewardReason)
+					assert.Zero(t, item.RewardQuota)
+				}
 				switch item.Id {
 				case 1:
 					assert.EqualValues(t, 2, item.InviteeCount)
@@ -152,7 +181,7 @@ func TestAdminUserInvitationList(t *testing.T) {
 			}
 		})
 	}
-	for _, query := range []string{"inviter_id=0", "user_id=invalid"} {
+	for _, query := range []string{"inviter_id=0", "user_id=invalid", "registration_ip=not-an-ip"} {
 		var response struct{ Success bool }
 		modelManagementRequest(t, SearchUsers, http.MethodGet, "/api/user/search?"+query, nil, &response)
 		assert.False(t, response.Success, query)

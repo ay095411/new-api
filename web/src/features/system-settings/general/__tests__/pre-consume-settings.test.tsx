@@ -44,6 +44,14 @@ function Fixture() {
             QuotaForNewUser: 0,
             QuotaForInviter: 0,
             QuotaForInvitee: 0,
+            invitation_setting: {
+              enabled: true,
+              block_same_ip: true,
+              max_per_ip: 1,
+              window_days: 0,
+              max_per_inviter_per_day: 0,
+              log_blocked: true,
+            },
             TopUpLink: '',
             general_setting: {
               starlight_enabled: true,

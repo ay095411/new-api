@@ -187,6 +187,17 @@ export interface SystemStatus {
   quota_remind_enabled?: boolean
   /** Site default low balance reminder threshold, in quota units */
   quota_remind_threshold?: number
+  /** Quota credited to the inviter for an eligible signup. */
+  inviter_reward_quota?: number
+  /** Quota credited to the invitee for an eligible signup. */
+  invitee_reward_quota?: number
+  invitation_policy?: {
+    enabled: boolean
+    block_same_ip: boolean
+    max_per_ip: number
+    window_days: number
+    max_per_inviter_per_day?: number
+  }
   /** Campaign rewards in CNY fen. Omitted when the campaign is off. */
   starlight_fen?: {
     signup?: number

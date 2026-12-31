@@ -17,9 +17,11 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/oauth"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/gin-gonic/gin"
@@ -1125,31 +1127,63 @@ func TestOAuthBindIgnoresLegacyGitHubUsernames(t *testing.T) {
 }
 
 func TestOAuthRegistrationPersistsInviter(t *testing.T) {
-	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{})
+	db, dialect := openTaskDialectDatabase(t, &model.User{}, &model.Log{}, &model.InvitationReward{}, &model.InvitationIPLock{})
 	oldDB, oldLogDB := model.DB, model.LOG_DB
 	oldMain, oldLog := common.MainDatabaseType(), common.LogDatabaseType()
 	oldRedis, oldRegister := common.RedisEnabled, common.RegisterEnabled
 	oldNew, oldInvitee, oldInviter := common.QuotaForNewUser, common.QuotaForInvitee, common.QuotaForInviter
+	oldPassword, oldVerify, oldToken := common.PasswordRegisterEnabled, common.EmailVerificationEnabled, constant.GenerateDefaultToken
+	payment := operation_setting.GetPaymentSetting()
+	oldPayment := *payment
 	model.DB, model.LOG_DB = db, db
 	common.SetDatabaseTypes(dialect, dialect)
 	common.RedisEnabled, common.RegisterEnabled = false, true
-	common.QuotaForNewUser, common.QuotaForInvitee, common.QuotaForInviter = 0, 0, 0
+	common.QuotaForNewUser, common.QuotaForInvitee, common.QuotaForInviter = 30, 0, 10
+	common.PasswordRegisterEnabled, common.EmailVerificationEnabled, constant.GenerateDefaultToken = true, false, false
+	payment.ComplianceConfirmed, payment.ComplianceTermsVersion = true, operation_setting.CurrentComplianceTermsVersion
 	t.Cleanup(func() {
 		model.DB, model.LOG_DB = oldDB, oldLogDB
 		common.SetDatabaseTypes(oldMain, oldLog)
 		common.RedisEnabled, common.RegisterEnabled = oldRedis, oldRegister
 		common.QuotaForNewUser, common.QuotaForInvitee, common.QuotaForInviter = oldNew, oldInvitee, oldInviter
+		common.PasswordRegisterEnabled, common.EmailVerificationEnabled, constant.GenerateDefaultToken = oldPassword, oldVerify, oldToken
+		*payment = oldPayment
 	})
 	inviter := model.User{Username: "inviter", AffCode: "valid-aff", Status: common.UserStatusEnabled}
 	require.NoError(t, db.Create(&inviter).Error)
+	// A password signup and an OAuth signup share one canonical address.
+	response := httptest.NewRecorder()
+	c, engine := gin.CreateTestContext(response)
+	require.NoError(t, engine.SetTrustedProxies(nil))
+	payload, err := common.Marshal(map[string]string{
+		"username": "first-friend", "password": "test-password", "aff_code": inviter.AffCode,
+		"registration_ip": "198.51.100.9",
+	})
+	require.NoError(t, err)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/register", strings.NewReader(string(payload)))
+	c.Request.RemoteAddr = "192.0.2.1:1024"
+	c.Request.Header.Set("X-Forwarded-For", "198.51.100.9")
+	Register(c)
+	require.JSONEq(t, `{"success":true,"message":""}`, response.Body.String())
+	var first model.User
+	require.NoError(t, db.First(&first, "username = ?", "first-friend").Error)
+	assert.Equal(t, "192.0.2.1", first.RegistrationIP)
+	assert.Equal(t, inviter.Id, first.InviterId)
 	for _, tc := range []struct {
-		name, code string
-		want       int
+		name, code, ip string
+		want           int
 	}{
-		{"valid", "valid-aff", inviter.Id}, {"missing", "", 0}, {"invalid", "unknown-aff", 0},
+		{"valid", "valid-aff", "2001:0db8:0:0::2", inviter.Id},
+		{"shared-v6-subnet", "valid-aff", "2001:0db8:0:0::99", inviter.Id},
+		{"shared", "valid-aff", "::ffff:192.0.2.1", inviter.Id},
+		{"missing", "", "192.0.2.4", 0}, {"invalid", "unknown-aff", "192.0.2.5", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+			ctx, proxy := gin.CreateTestContext(httptest.NewRecorder())
+			require.NoError(t, proxy.SetTrustedProxies([]string{"127.0.0.1"}))
+			ctx.Request = httptest.NewRequest(http.MethodGet, "/api/oauth/github", nil)
+			ctx.Request.RemoteAddr = "127.0.0.1:1024"
+			ctx.Request.Header.Set("X-Forwarded-For", tc.ip)
 			provider := &oauth.GitHubProvider{}
 			identity := &oauth.OAuthUser{ProviderUserID: "inviter-test-" + tc.name, Username: "oauth-" + tc.name}
 			created, _, err := findOrCreateOAuthUser(ctx, provider, identity, &oauth.OAuthToken{}, tc.code)
@@ -1157,12 +1191,61 @@ func TestOAuthRegistrationPersistsInviter(t *testing.T) {
 			var stored model.User
 			require.NoError(t, db.First(&stored, created.Id).Error)
 			assert.Equal(t, tc.want, stored.InviterId)
+			assert.Equal(t, 30, stored.Quota)
+			if tc.name == "shared" {
+				assert.Equal(t, first.RegistrationIP, stored.RegistrationIP)
+				var decision model.InvitationReward
+				require.NoError(t, db.First(&decision, "user_id = ?", stored.Id).Error)
+				assert.Equal(t, "ip_limit", decision.Reason)
+			}
+			if tc.name == "shared-v6-subnet" {
+				assert.Equal(t, "2001:db8::99", stored.RegistrationIP)
+				var decision model.InvitationReward
+				require.NoError(t, db.First(&decision, "user_id = ?", stored.Id).Error)
+				assert.Equal(t, "blocked", decision.Status)
+				assert.Equal(t, "ip_limit", decision.Reason)
+			}
+			if tc.name == "valid" {
+				assert.Equal(t, "2001:db8::2", stored.RegistrationIP)
+			}
 			assert.Equal(t, identity.ProviderUserID, stored.GitHubId)
+			ctx.Request.Header.Set("X-Forwarded-For", "203.0.113.12")
 			existing, _, err := findOrCreateOAuthUser(ctx, provider, identity, &oauth.OAuthToken{}, "valid-aff")
 			require.NoError(t, err)
 			assert.Equal(t, created.Id, existing.Id)
 			require.NoError(t, db.First(&stored, created.Id).Error)
 			assert.Equal(t, tc.want, stored.InviterId, "login must not reassign the inviter")
+			assert.Equal(t, created.RegistrationIP, stored.RegistrationIP)
 		})
 	}
+	// Hard-deleting a referred user keeps total invitee_count >= aff_count.
+	require.NoError(t, db.Unscoped().Delete(&first).Error)
+	self := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(self)
+	ctx.Set("id", inviter.Id)
+	ctx.Set("role", common.RoleCommonUser)
+	GetSelf(ctx)
+	var result struct {
+		Data map[string]any `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(self.Body.Bytes(), &result))
+	assert.EqualValues(t, 4, result.Data["invitee_count"])
+	assert.EqualValues(t, 2, result.Data["aff_count"])
+	assert.EqualValues(t, 20, result.Data["aff_quota"])
+	assert.NotContains(t, result.Data, "registration_ip")
+	assert.NotContains(t, result.Data, "invitation_reward_reason")
+
+	common.QuotaForInvitee = 15
+	statusRec := httptest.NewRecorder()
+	statusCtx, _ := gin.CreateTestContext(statusRec)
+	GetStatus(statusCtx)
+	var statusResp struct {
+		Data map[string]any `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(statusRec.Body.Bytes(), &statusResp))
+	assert.EqualValues(t, 10, statusResp.Data["inviter_reward_quota"])
+	assert.EqualValues(t, 15, statusResp.Data["invitee_reward_quota"])
+	policyMap, ok := statusResp.Data["invitation_policy"].(map[string]any)
+	require.True(t, ok)
+	assert.Contains(t, policyMap, "max_per_inviter_per_day")
 }

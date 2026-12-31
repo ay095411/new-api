@@ -28,6 +28,7 @@ const usersSearchSchema = z.object({
   pageSize: z.number().optional().catch(undefined),
   filter: z.string().optional().catch(''),
   user_id: z.number().int().positive().optional().catch(undefined),
+  registration_ip: z.string().optional().catch(undefined),
   inviter: z
     .union([z.string(), z.number()])
     .transform(String)

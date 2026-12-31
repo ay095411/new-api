@@ -35,6 +35,7 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
+import { ReferralPolicyNote } from '@/components/referral-policy-note'
 import { SupportQrCode } from '@/components/support-qr-code'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -73,11 +74,14 @@ function Credit({
 function RewardTickets({
   signup,
   inviter,
+  dailyLimit = 0,
 }: {
   signup?: number
   inviter?: number
+  dailyLimit?: number
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const signedIn = useAuthStore((state) => Boolean(state.auth.user))
   if (!signup && !inviter) return null
 
@@ -105,7 +109,11 @@ function RewardTickets({
         <Credit fen={inviter} perFriend />
       </span>
       <span className='text-muted-foreground text-xs leading-relaxed'>
-        {t('Earn on every signup via your link. No limit.')}
+        {dailyLimit > 0
+          ? t('Up to {{limit}} rewarded referrals per 24 hours', {
+              limit: formatNumber(dailyLimit, locale),
+            })
+          : t('Unlimited eligible referrals')}
       </span>
     </>
   ) : null
@@ -145,7 +153,8 @@ export function StarlightDialog() {
   const { t, i18n } = useTranslation()
   // Do not advertise a campaign from the previous visit's localStorage snapshot.
   const { data } = useQuery(statusQueryOptions)
-  const rewards = (data as SystemStatus | null)?.starlight_fen
+  const status = data as SystemStatus | null
+  const rewards = status?.starlight_fen
   const { qrcode } = useTopNotice()
   const page = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(true)
@@ -228,7 +237,20 @@ export function StarlightDialog() {
           </div>
         ) : (
           <>
-            <RewardTickets signup={rewards.signup} inviter={rewards.inviter} />
+            <RewardTickets
+              signup={rewards.signup}
+              inviter={rewards.inviter}
+              dailyLimit={
+                status?.invitation_policy?.enabled
+                  ? (status.invitation_policy.max_per_inviter_per_day ?? 0)
+                  : 0
+              }
+            />
+            {rewards.inviter && status?.invitation_policy?.enabled ? (
+              <p className='text-muted-foreground -mt-2 mb-3 text-xs leading-relaxed'>
+                <ReferralPolicyNote policy={status.invitation_policy} />
+              </p>
+            ) : null}
             <div className='flex flex-wrap items-center gap-x-2 gap-y-1'>
               <h3 className='flex items-center gap-2 text-base font-bold'>
                 <Send aria-hidden className='text-primary size-4' />{' '}

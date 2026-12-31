@@ -82,6 +82,85 @@ afterEach(() => {
   localStorage.removeItem(STATUS_STORAGE_KEY)
 })
 
+test('turning off referral protection only saves the switch and refreshes the public rules', async () => {
+  const user = userEvent.setup()
+  const { client, save } = await renderQuotaSettings()
+  const toggle = screen.getByRole('switch', {
+    name: 'Referral abuse prevention',
+  })
+  expect(toggle).toBeChecked()
+  expect(
+    screen.getByRole('switch', { name: /both accounts signed up/ })
+  ).toBeChecked()
+  expect(screen.getByRole('switch', { name: /Record why/ })).toBeChecked()
+  expect(screen.getByLabelText('Maximum rewards per IP')).toHaveValue(1)
+  expect(screen.getByLabelText('Rolling window (days)')).toHaveValue(0)
+  expect(
+    screen.getByLabelText('Maximum rewards per inviter (24h)')
+  ).toHaveValue(0)
+  toggle.focus()
+  await user.keyboard(' ')
+  await user.click(save)
+  await waitFor(() =>
+    expect(client.getQueryState(STATUS_QUERY_KEY)?.isInvalidated).toBe(true)
+  )
+  expect(api.put).toHaveBeenCalledExactlyOnceWith('/api/option/', {
+    key: 'invitation_setting.enabled',
+    value: false,
+  })
+})
+
+test('saving a custom IP limit and rolling window preserves the saved logging preference', async () => {
+  const { save } = await renderQuotaSettings({
+    'invitation_setting.max_per_ip': '4',
+    'invitation_setting.window_days': '1',
+    'invitation_setting.max_per_inviter_per_day': '5',
+    'invitation_setting.log_blocked': 'false',
+  })
+  const limit = screen.getByLabelText('Maximum rewards per IP')
+  const days = screen.getByLabelText('Rolling window (days)')
+  const dailyLimit = screen.getByLabelText('Maximum rewards per inviter (24h)')
+  expect(limit).toHaveValue(4)
+  expect(days).toHaveValue(1)
+  expect(dailyLimit).toHaveValue(5)
+  expect(screen.getByRole('switch', { name: /Record why/ })).not.toBeChecked()
+  fireEvent.change(limit, { target: { value: '5' } })
+  fireEvent.change(days, { target: { value: '30' } })
+  fireEvent.change(dailyLimit, { target: { value: '12' } })
+  await userEvent.click(save)
+  await waitFor(() => expect(api.put).toHaveBeenCalledTimes(3))
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'invitation_setting.max_per_ip',
+    value: 5,
+  })
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'invitation_setting.window_days',
+    value: 30,
+  })
+  expect(api.put).toHaveBeenCalledWith('/api/option/', {
+    key: 'invitation_setting.max_per_inviter_per_day',
+    value: 12,
+  })
+})
+
+test.each([
+  ['Maximum rewards per IP', '0'],
+  ['Maximum rewards per IP', '10001'],
+  ['Rolling window (days)', ''],
+  ['Rolling window (days)', '1.5'],
+  ['Rolling window (days)', '3651'],
+  ['Maximum rewards per inviter (24h)', '-1'],
+  ['Maximum rewards per inviter (24h)', '10001'],
+])('rejects an invalid %s value of "%s" before saving', async (name, value) => {
+  const { save } = await renderQuotaSettings()
+  const input = screen.getByLabelText(name)
+  fireEvent.change(input, { target: { value } })
+  await userEvent.click(save)
+  await waitFor(() => expect(input).toHaveAttribute('aria-invalid', 'true'))
+  expect(screen.getByText(/Enter a whole number/)).toBeVisible()
+  expect(api.put).not.toHaveBeenCalled()
+})
+
 test('turning off the campaign with the keyboard preserves explicit rewards and refreshes homepage status', async () => {
   const user = userEvent.setup()
   const { client, toggle, post, likes, save } = await renderQuotaSettings({

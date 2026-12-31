@@ -130,10 +130,42 @@ it('sends guests to signup or sign-in with a return link to the referral card', 
   expect(signup).toHaveAttribute('href', '/sign-up')
   expect(signup).toHaveTextContent('0.5')
   const invite = screen.getByRole('link', { name: /Invite friends/ })
-  expect(invite).toHaveTextContent('No limit.')
+  expect(invite).toHaveTextContent('Unlimited eligible referrals')
   const url = new URL(invite.getAttribute('href') ?? '', window.location.origin)
   expect(url.pathname).toBe('/sign-in')
   expect(url.searchParams.get('redirect')).toBe('/wallet#referral')
+})
+
+it('displays a rolling referral limit only while the public IP policy is active', async () => {
+  const policy = {
+    enabled: true,
+    max_per_ip: 3,
+    window_days: 7,
+    block_same_ip: false,
+    max_per_inviter_per_day: 10,
+  }
+  const { client } = await renderHome({
+    ...campaign,
+    invitation_policy: policy,
+  })
+  expect(
+    screen.getByText(/limit is 3 per signup IP in any 7-day period/)
+  ).toBeVisible()
+  expect(
+    screen.getByText(/Up to 10 rewarded referrals per inviter in any 24-hour/)
+  ).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: /Invite friends/ })
+  ).toHaveTextContent('Up to 10 rewarded referrals per 24 hours')
+  expect(screen.queryByText(/different signup IPs/)).toBeNull()
+  client.setQueryData(STATUS_QUERY_KEY, {
+    ...campaign,
+    invitation_policy: { ...policy, enabled: false },
+  })
+  await waitFor(() => expect(screen.queryByText(/per signup IP/)).toBeNull())
+  expect(
+    screen.getByRole('link', { name: /Invite friends/ })
+  ).toHaveTextContent('Unlimited eligible referrals')
 })
 
 it('keeps the one-time trial informational and links straight to referrals after sign-in', async () => {

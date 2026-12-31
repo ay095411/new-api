@@ -141,6 +141,24 @@ func GetStatus(c *gin.Context) {
 	if rewards := model.StarlightRewardsLocked(); rewards != nil {
 		data["starlight_fen"] = rewards
 	}
+	policy := operation_setting.InvitationSettingLocked()
+	data["invitation_policy"] = gin.H{
+		"enabled":                 policy.Enabled,
+		"block_same_ip":           policy.BlockSameIP,
+		"max_per_ip":              policy.MaxPerIP,
+		"window_days":             policy.WindowDays,
+		"max_per_inviter_per_day": policy.MaxPerInviterPerDay,
+	}
+	data["inviter_reward_quota"] = 0
+	data["invitee_reward_quota"] = 0
+	if common.RegisterEnabled && operation_setting.IsPaymentComplianceConfirmed() {
+		if common.QuotaForInviter > 0 {
+			data["inviter_reward_quota"] = common.QuotaForInviter
+		}
+		if common.QuotaForInvitee > 0 {
+			data["invitee_reward_quota"] = common.QuotaForInvitee
+		}
+	}
 
 	// 根据启用状态注入可选内容
 	if cs.ApiInfoEnabled {

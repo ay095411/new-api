@@ -17,27 +17,10 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
-/*
-Copyright (C) 2023-2026 QuantumNous
-
-This program is free software: you can redistribute it and/or modify
-it under the terms of the GNU Affero General Public License as
-published by the Free Software Foundation, either version 3 of the
-License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU Affero General Public License for more details.
-
-You should have received a copy of the GNU Affero General Public License
-along with this program. If not, see <https://www.gnu.org/licenses/>.
-
-For commercial licensing, please contact support@quantumnous.com
-*/
 import {
   Copy,
   Check,
+  Filter,
   Route,
   Settings2,
   AlertTriangle,
@@ -51,6 +34,7 @@ import {
   LogIn,
   Workflow,
 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -104,6 +88,10 @@ import {
   RequestPluginAdminSteps,
   RequestPluginRecord,
 } from '../request-plugin-record'
+import {
+  type CommonLogQuickFilterPatch,
+  useOptionalUsageLogsContext,
+} from '../usage-logs-provider'
 import { ImageLogDetails } from './image-log-details'
 import { DetailRow, DetailSection } from './log-detail-layout'
 
@@ -538,8 +526,37 @@ interface DetailsDialogProps {
 export function DetailsDialog(props: DetailsDialogProps) {
   const { t } = useTranslation()
   const { copiedText, copyToClipboard } = useCopyToClipboard({ notify: false })
+  const usageLogsContext = useOptionalUsageLogsContext()
+  const applyQuickFilter = usageLogsContext?.applyQuickFilter
   const other = parseLogOther(props.log.other)
   const typeConfig = getLogTypeConfig(props.log.type)
+
+  const renderFilterableValue = (
+    content: ReactNode,
+    label: string,
+    patch: CommonLogQuickFilterPatch
+  ) => {
+    if (!applyQuickFilter) return content
+    return (
+      <span className='inline-flex max-w-full flex-wrap items-center gap-1.5'>
+        <span className='min-w-0'>{content}</span>
+        <Button
+          type='button'
+          variant='ghost'
+          size='icon-xs'
+          aria-label={label}
+          title={label}
+          onClick={() => {
+            applyQuickFilter(patch)
+            props.onOpenChange(false)
+          }}
+          className='text-muted-foreground hover:text-primary size-5 shrink-0'
+        >
+          <Filter className='size-3' aria-hidden='true' />
+        </Button>
+      </span>
+    )
+  }
 
   const isViolation = isViolationFeeLog(other)
   const isRefund = props.log.type === 6
@@ -718,14 +735,22 @@ export function DetailsDialog(props: DetailsDialogProps) {
           {props.log.request_id && (
             <DetailRow
               label={t('Request ID')}
-              value={props.log.request_id}
+              value={renderFilterableValue(
+                props.log.request_id,
+                t('Filter by request ID'),
+                { requestId: props.log.request_id }
+              )}
               mono
             />
           )}
           {props.isAdmin && props.log.upstream_request_id && (
             <DetailRow
               label={t('Upstream Request ID')}
-              value={props.log.upstream_request_id}
+              value={renderFilterableValue(
+                props.log.upstream_request_id,
+                t('Filter by upstream request ID'),
+                { upstreamRequestId: props.log.upstream_request_id }
+              )}
               mono
             />
           )}
@@ -733,7 +758,7 @@ export function DetailsDialog(props: DetailsDialogProps) {
           {props.isAdmin && props.log.channel > 0 && (
             <DetailRow
               label={t('Channel')}
-              value={
+              value={renderFilterableValue(
                 <span>
                   {props.log.channel}
                   {props.log.channel_name && (
@@ -742,8 +767,10 @@ export function DetailsDialog(props: DetailsDialogProps) {
                       ({props.log.channel_name})
                     </span>
                   )}
-                </span>
-              }
+                </span>,
+                t('Filter by channel #{{id}}', { id: props.log.channel }),
+                { channel: String(props.log.channel) }
+              )}
               mono
             />
           )}
@@ -755,7 +782,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
           {props.log.token_name && (
             <DetailRow
               label={t('Token')}
-              value={logTokenName(props.log, t)}
+              value={renderFilterableValue(
+                logTokenName(props.log, t),
+                t('Filter by token'),
+                { token: props.log.token_name }
+              )}
               mono
             />
           )}
@@ -763,7 +794,11 @@ export function DetailsDialog(props: DetailsDialogProps) {
           {(props.log.group || other?.group) && (
             <DetailRow
               label={t('Group')}
-              value={props.log.group || other?.group || ''}
+              value={renderFilterableValue(
+                props.log.group || other?.group || '',
+                t('Filter by group'),
+                { group: props.log.group || other?.group || '' }
+              )}
               mono
             />
           )}

@@ -255,7 +255,9 @@ export interface UserWalletData {
   aff_quota: number
   /** Total affiliate quota earned (historical) */
   aff_history_quota: number
-  /** Number of successful affiliate invites */
+  /** Direct referrals, including signups that did not earn a reward */
+  invitee_count?: number
+  /** Direct referrals that earned a reward */
   aff_count: number
   /** User group */
   group: string

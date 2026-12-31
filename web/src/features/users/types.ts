@@ -53,6 +53,11 @@ export const userSchema = z.object({
   inviter_id: z.number().optional(),
   inviter_username: z.string().optional(),
   invitee_count: z.number().optional(),
+  registration_ip: z.string().optional(),
+  invitation_reward_status: z.string().optional(),
+  invitation_reward_quota: z.number().optional(),
+  invitation_reward_invitee_quota: z.number().optional(),
+  invitation_reward_reason: z.string().optional(),
   linux_do_id: z.string().optional(),
   status: userStatusSchema,
   role: userRoleSchema,
@@ -85,6 +90,8 @@ export type UserSortBy =
   | 'username'
   | 'quota'
   | 'group'
+  | 'aff_count'
+  | 'aff_history_quota'
   | 'created_at'
   | 'last_login_at'
 
@@ -113,6 +120,7 @@ export interface SearchUsersParams {
   user_id?: number
   inviter?: string
   inviter_id?: number
+  registration_ip?: string
   group?: string
   role?: string
   status?: string

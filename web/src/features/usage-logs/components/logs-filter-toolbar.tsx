@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { Table } from '@tanstack/react-table'
-import { ChevronDown, Loader2 } from 'lucide-react'
+import { ChevronDown, Filter, Loader2, X } from 'lucide-react'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -44,6 +44,8 @@ interface LogsFilterToolbarProps<TData> {
   table: Table<TData>
   primaryFilters: ReactNode
   advancedFilters?: ReactNode
+  quickFilters?: ReactNode
+  activeFilters?: ReactNode
   compactMobile?: boolean
   mobilePinnedFilters?: ReactNode
   mobileFilters?: ReactNode
@@ -53,6 +55,7 @@ interface LogsFilterToolbarProps<TData> {
   actionEnd?: ReactNode
   hasActiveFilters: boolean
   hasAdvancedActiveFilters?: boolean
+  hasPendingChanges?: boolean
   advancedFilterCount?: number
   searchLoading?: boolean
   onReset: () => void
@@ -80,13 +83,98 @@ export function LogsFilterField(props: LogsFilterFieldProps) {
   )
 }
 
-export function LogsFilterInput(props: ComponentProps<typeof Input>) {
+interface LogsFilterInputProps extends ComponentProps<typeof Input> {
+  onClear?: () => void
+}
+
+export function LogsFilterInput(props: LogsFilterInputProps) {
+  const { t } = useTranslation()
+  const { onClear, className, value, disabled, ...inputProps } = props
+  const hasValue = value != null && String(value) !== ''
+
+  if (!onClear) {
+    return (
+      <Input
+        {...inputProps}
+        value={value}
+        disabled={disabled}
+        autoComplete='off'
+        className={cn('h-8 min-w-0 text-sm leading-5', className)}
+      />
+    )
+  }
+
   return (
-    <Input
-      {...props}
-      autoComplete='off'
-      className={cn('h-8 min-w-0 text-sm leading-5', props.className)}
-    />
+    <div className='relative min-w-0'>
+      <Input
+        {...inputProps}
+        value={value}
+        disabled={disabled}
+        autoComplete='off'
+        className={cn(
+          'h-8 min-w-0 text-sm leading-5',
+          hasValue && 'pr-7',
+          className
+        )}
+      />
+      {hasValue && !disabled && (
+        <button
+          type='button'
+          tabIndex={-1}
+          aria-label={t('Clear')}
+          onClick={onClear}
+          className='text-muted-foreground hover:text-foreground absolute top-1/2 right-2 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded-sm transition-colors'
+        >
+          <X className='size-3.5' aria-hidden='true' />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function QuickFilterButton(props: {
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type='button'
+      aria-label={props.label}
+      title={props.label}
+      onClick={(e) => {
+        e.stopPropagation()
+        props.onClick()
+      }}
+      className='text-muted-foreground/70 hover:bg-muted hover:text-primary focus-visible:ring-ring inline-flex size-5 shrink-0 items-center justify-center rounded-sm opacity-0 transition-opacity group-hover/cell:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:outline-none'
+    >
+      <Filter className='size-3' aria-hidden='true' />
+    </button>
+  )
+}
+
+export function ActiveFilterChip(props: {
+  label: string
+  value: string
+  onRemove: () => void
+  masked?: boolean
+}) {
+  const { t } = useTranslation()
+  const displayValue = props.masked ? '••••' : props.value
+  return (
+    <span className='border-border/70 bg-muted/40 text-foreground inline-flex max-w-full items-center gap-1 rounded-md border py-0.5 ps-2 pe-1 text-xs'>
+      <span className='text-muted-foreground shrink-0'>{props.label}:</span>
+      <span className='max-w-44 truncate font-mono font-medium'>
+        {displayValue}
+      </span>
+      <button
+        type='button'
+        onClick={props.onRemove}
+        aria-label={t('Remove filter {{label}}', { label: props.label })}
+        className='text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-4 shrink-0 items-center justify-center rounded-sm transition-colors'
+      >
+        <X className='size-3' aria-hidden='true' />
+      </button>
+    </span>
   )
 }
 
@@ -193,10 +281,28 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
               <div className='w-full min-w-0 [&_button]:min-h-9'>
                 {props.mobilePinnedFilters}
               </div>
+              {props.activeFilters && (
+                <div
+                  role='region'
+                  aria-label={t('Active filters')}
+                  className='flex flex-wrap items-center gap-1.5'
+                >
+                  {props.activeFilters}
+                </div>
+              )}
             </div>
           ) : (
             <div className='grid gap-2'>
               <div className='grid gap-2'>{props.mobilePinnedFilters}</div>
+              {props.activeFilters && (
+                <div
+                  role='region'
+                  aria-label={t('Active filters')}
+                  className='flex flex-wrap items-center gap-1.5'
+                >
+                  {props.activeFilters}
+                </div>
+              )}
               {props.stats}
             </div>
           )}
@@ -211,6 +317,11 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
               </DrawerDescription>
             </DrawerHeader>
             <div className='flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3'>
+              {props.quickFilters && (
+                <div className='flex flex-wrap items-center gap-1.5 pb-1'>
+                  {props.quickFilters}
+                </div>
+              )}
               {props.mobileFilters ?? (
                 <>
                   {props.primaryFilters}
@@ -266,6 +377,25 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
         </div>
       )}
 
+      {(props.quickFilters || props.activeFilters) && (
+        <div className='mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5'>
+          {props.quickFilters && (
+            <div className='flex flex-wrap items-center gap-1'>
+              {props.quickFilters}
+            </div>
+          )}
+          {props.activeFilters && (
+            <div
+              role='region'
+              aria-label={t('Active filters')}
+              className='flex flex-wrap items-center gap-1.5'
+            >
+              {props.activeFilters}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className='mt-2 flex flex-wrap items-center gap-2'>
         {props.stats}
         <div className='ms-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2'>
@@ -282,9 +412,16 @@ export function LogsFilterToolbar<TData>(props: LogsFilterToolbarProps<TData>) {
             type='button'
             onClick={props.onSearch}
             disabled={props.searchLoading}
+            className='relative'
           >
             {props.searchLoading && <Loader2 className='animate-spin' />}
             {t('Search')}
+            {props.hasPendingChanges && !props.searchLoading && (
+              <span
+                aria-hidden='true'
+                className='bg-primary-foreground/90 ms-1 size-1.5 rounded-full'
+              />
+            )}
           </Button>
           {props.actionEnd}
           <DataTableViewOptions table={props.table} />

@@ -90,6 +90,9 @@ export async function searchUsers(
   if (params.inviter_id != null) {
     queryParams.set('inviter_id', String(params.inviter_id))
   }
+  if (params.registration_ip) {
+    queryParams.set('registration_ip', params.registration_ip)
+  }
   if (role) queryParams.set('role', role)
   if (status) queryParams.set('status', status)
   queryParams.set('p', String(p))

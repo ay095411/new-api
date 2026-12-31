@@ -30,6 +30,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { api } from '@/lib/api'
+import { formatQuota } from '@/lib/format'
 import { Route as UsersRoute } from '@/routes/_authenticated/users/index'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -207,6 +208,121 @@ it('opens a paginated list of direct invitees and marks deleted accounts without
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   )
   expect(router.state.location.search).toEqual({})
+})
+
+it('shows actual inviter payouts, blocked reasons, and unrecorded historical data in the invitee list', async () => {
+  const { get } = await renderUsers()
+  const items = [
+    {
+      username: 'eligible',
+      registration_ip: '192.0.2.1',
+      invitation_reward_status: 'granted',
+      invitation_reward_quota: 250000,
+      invitation_reward_invitee_quota: 50000,
+    },
+    {
+      username: 'duplicate',
+      registration_ip: '192.0.2.1',
+      invitation_reward_status: 'blocked',
+      invitation_reward_quota: 0,
+      invitation_reward_reason: 'ip_limit',
+    },
+    {
+      username: 'daily-capped',
+      registration_ip: '192.0.2.9',
+      invitation_reward_status: 'blocked',
+      invitation_reward_quota: 0,
+      invitation_reward_reason: 'inviter_daily_limit',
+    },
+    { username: 'legacy' },
+    {
+      username: 'details-off',
+      invitation_reward_status: 'blocked',
+      invitation_reward_quota: 0,
+    },
+  ].map((record, index) => ({
+    ...record,
+    id: index + 3,
+    status: 1,
+    request_count: 0,
+  }))
+  get.mockResolvedValueOnce({
+    data: { success: true, data: { items, total: items.length } },
+  })
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Invited Users: 11' })
+  )
+  const drawer = within(
+    await screen.findByRole('dialog', { name: 'Invited Users' })
+  )
+  const granted = within(await drawer.findByRole('row', { name: /eligible/ }))
+  expect(
+    drawer.getByRole('columnheader', { name: 'Inviter Reward' })
+  ).toBeVisible()
+  expect(granted.getByText('192.0.2.1')).toBeVisible()
+  expect(granted.getByText('Granted')).toBeVisible()
+  expect(granted.getByText(formatQuota(250000))).toBeVisible()
+  expect(granted.getByText(`Invitee: ${formatQuota(50000)}`)).toBeVisible()
+  const blocked = within(drawer.getByRole('row', { name: /duplicate/ }))
+  expect(blocked.getByText('Blocked')).toBeVisible()
+  expect(blocked.getByText('IP reward limit reached')).toBeVisible()
+  expect(blocked.getByText(formatQuota(0))).toBeVisible()
+  const dailyCapped = within(drawer.getByRole('row', { name: /daily-capped/ }))
+  expect(
+    dailyCapped.getByText('Inviter 24-hour reward limit reached')
+  ).toBeVisible()
+  const legacy = within(drawer.getByRole('row', { name: /legacy/ }))
+  expect(legacy.getByText('Not recorded')).toBeVisible()
+  expect(legacy.queryByText(formatQuota(0))).toBeNull()
+  const hidden = within(drawer.getByRole('row', { name: /details-off/ }))
+  expect(hidden.getByText('Blocked')).toBeVisible()
+  expect(hidden.queryByText(/IP/)).toBeNull()
+  // Clicking a signup IP pivots the users table to inspect all accounts sharing that address.
+  get.mockResolvedValueOnce({
+    data: { success: true, data: { items: [items[0], items[1]], total: 2 } },
+  })
+  await userEvent.click(granted.getByRole('link', { name: '192.0.2.1' }))
+  expect(
+    await screen.findByRole('button', {
+      name: 'Clear filters: Signup IP 192.0.2.1',
+    })
+  ).toBeVisible()
+  expect(get).toHaveBeenLastCalledWith(
+    expect.stringContaining('registration_ip=192.0.2.1')
+  )
+})
+
+it('wraps long signup IPs and shows blocked reasons on mobile invitee cards', async () => {
+  const matchMedia = window.matchMedia
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    ...matchMedia(query),
+    matches: query.includes('max-width'),
+  }))
+  const { get } = await renderUsers()
+  const ip = '2001:db8:1234:5678:aaaa:bbbb:cccc:dddd'
+  const invitee = {
+    id: 3,
+    username: 'shared',
+    status: 1,
+    request_count: 0,
+    registration_ip: ip,
+    invitation_reward_status: 'blocked',
+    invitation_reward_reason: 'same_ip',
+    invitation_reward_quota: 0,
+  }
+  get.mockResolvedValueOnce({
+    data: { success: true, data: { items: [invitee], total: 1 } },
+  })
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Invited Users: 11' })
+  )
+  const drawer = within(
+    await screen.findByRole('dialog', { name: 'Invited Users' })
+  )
+  expect(await drawer.findByText(ip)).toHaveClass('wrap-anywhere')
+  expect(drawer.getByText('Signup IP')).toBeVisible()
+  expect(drawer.getByText('Same signup IP as the inviter')).toBeVisible()
+  expect(drawer.queryByRole('table')).toBeNull()
 })
 
 it('offers retry after a failed invitee query and distinguishes an empty result', async () => {

@@ -12,7 +12,6 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/relaykit/dto"
-	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/bytedance/gopkg/util/gopool"
 	"gorm.io/gorm"
@@ -22,12 +21,14 @@ import (
 const UserNameMaxLength = 20
 
 var userSortColumns = map[string]string{
-	"id":            "id",
-	"username":      "username",
-	"quota":         "quota",
-	"group":         "group",
-	"created_at":    "created_at",
-	"last_login_at": "last_login_at",
+	"id":                "id",
+	"username":          "username",
+	"quota":             "quota",
+	"group":             "group",
+	"aff_count":         "aff_count",
+	"aff_history_quota": "aff_history",
+	"created_at":        "created_at",
+	"last_login_at":     "last_login_at",
 }
 
 type UserSortOptions struct {
@@ -98,6 +99,7 @@ type User struct {
 	AffQuota             int                        `json:"aff_quota" gorm:"type:int;default:0;column:aff_quota"`           // 邀请剩余额度
 	AffHistoryQuota      int                        `json:"aff_history_quota" gorm:"type:int;default:0;column:aff_history"` // 邀请历史额度
 	InviterId            int                        `json:"inviter_id" gorm:"type:int;column:inviter_id;index"`
+	RegistrationIP       string                     `json:"-" gorm:"type:varchar(45);<-:create;index"`
 	DeletedAt            gorm.DeletedAt             `gorm:"index"`
 	LinuxDOId            string                     `json:"linux_do_id" gorm:"column:linux_do_id;index"`
 	Setting              string                     `json:"setting" gorm:"type:text;column:setting"`
@@ -107,6 +109,7 @@ type User struct {
 	LastLoginAt          int64                      `json:"last_login_at" gorm:"default:0;column:last_login_at"`
 	AuthVersion          int64                      `json:"-" gorm:"type:bigint;not null;default:1;column:auth_version"`
 	AdminPermissions     map[string]map[string]bool `json:"admin_permissions,omitempty" gorm:"-:all"`
+	invitation           InvitationReward
 }
 
 func (user *User) ToBaseUser() *UserBase {
@@ -399,18 +402,24 @@ func GetMaxUserId() int {
 // independently of the reward counters on User.
 type UserListItem struct {
 	*User
-	InviterUsername string `json:"inviter_username"`
-	InviteeCount    int64  `json:"invitee_count"`
+	InviterUsername              string `json:"inviter_username"`
+	InviteeCount                 int64  `json:"invitee_count"`
+	RegistrationIP               string `json:"registration_ip,omitempty"`
+	InvitationRewardStatus       string `json:"invitation_reward_status,omitempty"`
+	InvitationRewardQuota        int    `json:"invitation_reward_quota"`
+	InvitationRewardInviteeQuota int    `json:"invitation_reward_invitee_quota,omitempty"`
+	InvitationRewardReason       string `json:"invitation_reward_reason,omitempty"`
 }
 
 type UserListFilter struct {
-	Keyword   string
-	Group     string
-	Role      *int
-	Status    *int
-	UserID    int
-	InviterID int
-	Inviter   string
+	Keyword        string
+	Group          string
+	Role           *int
+	Status         *int
+	UserID         int
+	InviterID      int
+	Inviter        string
+	RegistrationIP string
 }
 
 func (filter UserListFilter) query(tx *gorm.DB) *gorm.DB {
@@ -420,6 +429,23 @@ func (filter UserListFilter) query(tx *gorm.DB) *gorm.DB {
 	}
 	if filter.InviterID > 0 {
 		query = query.Where("inviter_id = ?", filter.InviterID)
+	}
+	if rawIP := strings.TrimSpace(filter.RegistrationIP); rawIP != "" {
+		exactIP, ipKey, ok := ParseInvitationIPFilter(rawIP)
+		switch {
+		case !ok:
+			query = query.Where("1 = 0")
+		case exactIP != "" && exactIP == ipKey:
+			query = query.Where("registration_ip = ?", exactIP)
+		case exactIP != "":
+			rewards := tx.Model(&InvitationReward{}).Select("user_id").Where("ip = ?", ipKey)
+			sameIPInviters := tx.Model(&InvitationReward{}).Select("inviter_id").Where("ip = ? AND reason = ?", ipKey, "same_ip")
+			query = query.Where("registration_ip = ? OR id IN (?) OR id IN (?)", exactIP, rewards, sameIPInviters)
+		default:
+			rewards := tx.Model(&InvitationReward{}).Select("user_id").Where("ip = ?", ipKey)
+			sameIPInviters := tx.Model(&InvitationReward{}).Select("inviter_id").Where("ip = ? AND reason = ?", ipKey, "same_ip")
+			query = query.Where("id IN (?) OR id IN (?)", rewards, sameIPInviters)
+		}
 	}
 	if keyword := strings.TrimSpace(filter.Inviter); keyword != "" {
 		if id, err := strconv.Atoi(keyword); err == nil && id > 0 {
@@ -471,7 +497,7 @@ func ListUsers(filter UserListFilter, page *common.PageInfo, order UserSortOptio
 			return err
 		}
 		var err error
-		items, err = userListWithInvitations(tx, users)
+		items, err = userListWithInvitations(tx, users, filter.InviterID, strings.TrimSpace(filter.RegistrationIP) != "")
 		return err
 	})
 	return items, total, err
@@ -479,7 +505,7 @@ func ListUsers(filter UserListFilter, page *common.PageInfo, order UserSortOptio
 
 // Batch both lookups for the current page. Like the admin list and the
 // invitee drawer, include soft-deleted accounts, regardless of active filters.
-func userListWithInvitations(tx *gorm.DB, users []*User) ([]UserListItem, error) {
+func userListWithInvitations(tx *gorm.DB, users []*User, inviterID int, includeAuditDetails bool) ([]UserListItem, error) {
 	items := make([]UserListItem, len(users))
 	if len(users) == 0 {
 		return items, nil
@@ -505,20 +531,35 @@ func userListWithInvitations(tx *gorm.DB, users []*User) ([]UserListItem, error)
 			inviters[name.ID] = name.Username
 		}
 	}
-	var counts []struct {
-		InviterID    int
-		InviteeCount int64
-	}
-	if err := tx.Unscoped().Model(&User{}).Select("inviter_id, COUNT(*) AS invitee_count").
-		Where("inviter_id IN ?", ids).Group("inviter_id").Find(&counts).Error; err != nil {
+	byInviter, err := CountInviteesByInviters(tx, ids)
+	if err != nil {
 		return nil, err
-	}
-	byInviter := make(map[int]int64, len(counts))
-	for _, count := range counts {
-		byInviter[count.InviterID] = count.InviteeCount
 	}
 	for i, user := range users {
 		items[i] = UserListItem{User: user, InviterUsername: inviters[user.InviterId], InviteeCount: byInviter[user.Id]}
+	}
+	// Limit IPs and moderation decisions to the admin's invitee or IP drill-down.
+	if inviterID > 0 || includeAuditDetails {
+		var rewards []InvitationReward
+		query := tx.Where("user_id IN ?", ids)
+		if inviterID > 0 {
+			query = query.Where("inviter_id = ?", inviterID)
+		}
+		if err := query.Find(&rewards).Error; err != nil {
+			return nil, err
+		}
+		byUser := make(map[int]InvitationReward, len(rewards))
+		for _, reward := range rewards {
+			byUser[reward.UserID] = reward
+		}
+		for i, user := range users {
+			reward := byUser[user.Id]
+			items[i].RegistrationIP = user.RegistrationIP
+			items[i].InvitationRewardStatus = reward.Status
+			items[i].InvitationRewardQuota = reward.InviterQuota
+			items[i].InvitationRewardInviteeQuota = reward.InviteeQuota
+			items[i].InvitationRewardReason = reward.Reason
+		}
 	}
 	return items, nil
 }
@@ -586,21 +627,6 @@ func HardDeleteUserById(id int) (int64, error) {
 	}
 	user := User{Id: id}
 	return user.HardDelete()
-}
-
-func inviteUser(inviterId int) error {
-	result := DB.Model(&User{}).Where("id = ?", inviterId).Updates(map[string]any{
-		"aff_count":   gorm.Expr("aff_count + ?", 1),
-		"aff_quota":   gorm.Expr("aff_quota + ?", common.QuotaForInviter),
-		"aff_history": gorm.Expr("aff_history + ?", common.QuotaForInviter),
-	})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return gorm.ErrRecordNotFound
-	}
-	return nil
 }
 
 func (user *User) TransferAffQuotaToQuota(quota int) error {
@@ -693,93 +719,48 @@ func ensureEmailAvailableWithTx(tx *gorm.DB, email string, excludeUserID int) er
 
 func (user *User) Insert(inviterId int) error {
 	if err := DB.Transaction(func(tx *gorm.DB) error {
-		return withNormalizedEmailLock(tx, user.Email, func(tx *gorm.DB) error {
-			if err := user.prepareForInsert(tx); err != nil {
-				return err
-			}
-			user.Quota = common.QuotaForNewUser
-			user.AffCode = common.GetRandomString(4)
-
-			// 初始化用户设置，包括默认的边栏配置
-			if user.Setting == "" {
-				defaultSetting := dto.UserSetting{}
-				// 这里暂时不设置SidebarModules，因为需要在用户创建后根据角色设置
-				user.SetSetting(defaultSetting)
-			}
-
-			return tx.Create(user).Error
-		})
+		return user.InsertWithTx(tx, inviterId)
 	}); err != nil {
 		return err
 	}
-
-	user.finishInsert(inviterId)
+	user.FinishInsert()
 	return nil
 }
 
-func (user *User) finishInsert(inviterId int) {
-	// 用户创建成功后，根据角色初始化边栏配置
-	// 需要重新获取用户以确保有正确的ID和Role
-	var createdUser User
-	if err := DB.Where("username = ?", user.Username).First(&createdUser).Error; err == nil {
-		// 生成基于角色的默认边栏配置
-		defaultSidebarConfig := generateDefaultSidebarConfigForRole(createdUser.Role)
-		if defaultSidebarConfig != "" {
-			currentSetting := createdUser.GetSetting()
-			currentSetting.SidebarModules = defaultSidebarConfig
-			createdUser.SetSetting(currentSetting)
-			createdUser.Update(false)
-			common.SysLog(common.LogText("initialized the sidebar config for new user %s (role: %d)", createdUser.Username, createdUser.Role))
-		}
-	}
-
-	if common.QuotaForNewUser > 0 {
-		RecordLog(user.Id, LogTypeSystem, common.NewMessage("New user sign-up bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForNewUser)}))
-	}
-	if inviterId != 0 && operation_setting.IsPaymentComplianceConfirmed() {
-		if common.QuotaForInvitee > 0 {
-			_ = IncreaseUserQuota(user.Id, common.QuotaForInvitee, true)
-			RecordLog(user.Id, LogTypeSystem, common.NewMessage("Invitation code bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForInvitee)}))
-		}
-		if common.QuotaForInviter > 0 {
-			//_ = IncreaseUserQuota(inviterId, common.QuotaForInviter)
-			RecordLog(inviterId, LogTypeSystem, common.NewMessage("Bonus for inviting a user {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForInviter)}))
-			_ = inviteUser(inviterId)
-		}
-	}
-}
-
-func (user *User) FinishInsert(inviterId int) {
-	user.finishInsert(inviterId)
-}
-
-// InsertWithTx inserts a new user within an existing transaction.
-// This is used for OAuth registration where user creation and binding need to be atomic.
-// Post-creation tasks (sidebar config, logs, inviter rewards) are handled after the transaction commits.
+// InsertWithTx creates the account, invitation decision and any credits together.
+// Call it first in the transaction, before OAuth bindings or permission changes.
 func (user *User) InsertWithTx(tx *gorm.DB, inviterId int) error {
+	plan := snapshotRegistrationRewardPlan(user, inviterId)
+	if plan.active(inviterId) && plan.policy.Enabled && plan.ipKey != "" {
+		if err := lockInvitationIP(tx, plan.ipKey); err != nil {
+			return err
+		}
+	}
 	return withNormalizedEmailLock(tx, user.Email, func(tx *gorm.DB) error {
+		if err := user.evaluateRegistrationRewards(tx, plan); err != nil {
+			return err
+		}
 		if err := user.prepareForInsert(tx); err != nil {
 			return err
 		}
-		user.Quota = common.QuotaForNewUser
 		user.AffCode = common.GetRandomString(4)
-
-		// 初始化用户设置
 		if user.Setting == "" {
-			defaultSetting := dto.UserSetting{}
-			user.SetSetting(defaultSetting)
+			user.SetSetting(dto.UserSetting{})
 		}
-
-		return tx.Create(user).Error
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+		if inviterId != 0 {
+			return user.invitation.recordWithTx(tx, user.Id)
+		}
+		return nil
 	})
 }
 
-// FinalizeOAuthUserCreation performs post-transaction tasks for OAuth user creation.
-// This should be called after the transaction commits successfully.
-func (user *User) FinalizeOAuthUserCreation(inviterId int) {
-	// 用户创建成功后，根据角色初始化边栏配置
+// FinishInsert only performs post-commit work. Repeating it cannot credit a reward.
+func (user *User) FinishInsert() {
 	var createdUser User
-	if err := DB.Where("id = ?", user.Id).First(&createdUser).Error; err == nil {
+	if err := DB.First(&createdUser, user.Id).Error; err == nil {
 		defaultSidebarConfig := generateDefaultSidebarConfigForRole(createdUser.Role)
 		if defaultSidebarConfig != "" {
 			currentSetting := createdUser.GetSetting()
@@ -790,18 +771,15 @@ func (user *User) FinalizeOAuthUserCreation(inviterId int) {
 		}
 	}
 
-	if common.QuotaForNewUser > 0 {
-		RecordLog(user.Id, LogTypeSystem, common.NewMessage("New user sign-up bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForNewUser)}))
+	reward := user.invitation
+	if signupQuota := user.Quota - reward.InviteeQuota; signupQuota > 0 {
+		RecordLog(user.Id, LogTypeSystem, common.NewMessage("New user sign-up bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(signupQuota)}))
 	}
-	if inviterId != 0 && operation_setting.IsPaymentComplianceConfirmed() {
-		if common.QuotaForInvitee > 0 {
-			_ = IncreaseUserQuota(user.Id, common.QuotaForInvitee, true)
-			RecordLog(user.Id, LogTypeSystem, common.NewMessage("Invitation code bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForInvitee)}))
-		}
-		if common.QuotaForInviter > 0 {
-			RecordLog(inviterId, LogTypeSystem, common.NewMessage("Bonus for inviting a user {{quota}}", map[string]any{"quota": logger.FormatQuota(common.QuotaForInviter)}))
-			_ = inviteUser(inviterId)
-		}
+	if reward.InviteeQuota > 0 {
+		RecordLog(user.Id, LogTypeSystem, common.NewMessage("Invitation code bonus {{quota}}", map[string]any{"quota": logger.FormatQuota(reward.InviteeQuota)}))
+	}
+	if reward.InviterQuota > 0 {
+		RecordLog(reward.InviterID, LogTypeSystem, common.NewMessage("Bonus for inviting a user {{quota}}", map[string]any{"quota": logger.FormatQuota(reward.InviterQuota)}))
 	}
 }
 

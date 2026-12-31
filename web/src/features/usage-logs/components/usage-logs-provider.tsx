@@ -17,7 +17,13 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode,
+} from 'react'
 
 import { ROLE } from '@/lib/roles'
 import { useAuthStore } from '@/stores/auth-store'
@@ -26,6 +32,17 @@ import type { ChannelAffinityInfo } from '../types'
 
 export type LogsViewScope = 'all' | 'self'
 export type LogsViewAccess = 'self' | 'admin' | 'root'
+
+export interface CommonLogQuickFilterPatch {
+  model?: string
+  token?: string
+  group?: string
+  username?: string
+  channel?: string
+  requestId?: string
+  upstreamRequestId?: string
+  type?: string
+}
 
 export function resolveLogsViewAccess(
   role: number,
@@ -48,6 +65,10 @@ interface UsageLogsContextValue {
   setSensitiveVisible: (visible: boolean) => void
   viewScope: LogsViewScope
   setViewScope: (scope: LogsViewScope) => void
+  applyQuickFilter?: (patch: CommonLogQuickFilterPatch) => void
+  registerQuickFilter: (
+    handler: ((patch: CommonLogQuickFilterPatch) => void) | undefined
+  ) => void
 }
 
 const UsageLogsContext = createContext<UsageLogsContextValue | undefined>(
@@ -62,6 +83,16 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
   const [affinityDialogOpen, setAffinityDialogOpen] = useState(false)
   const [sensitiveVisible, setSensitiveVisible] = useState(true)
   const [viewScope, setViewScope] = useState<LogsViewScope>('all')
+  const [applyQuickFilter, setApplyQuickFilter] = useState<
+    ((patch: CommonLogQuickFilterPatch) => void) | undefined
+  >(undefined)
+
+  const registerQuickFilter = useCallback(
+    (handler: ((patch: CommonLogQuickFilterPatch) => void) | undefined) => {
+      setApplyQuickFilter(() => handler)
+    },
+    []
+  )
 
   return (
     <UsageLogsContext.Provider
@@ -78,6 +109,8 @@ export function UsageLogsProvider({ children }: { children: ReactNode }) {
         setSensitiveVisible,
         viewScope,
         setViewScope,
+        applyQuickFilter,
+        registerQuickFilter,
       }}
     >
       {children}
@@ -91,6 +124,10 @@ export function useUsageLogsContext() {
     throw new Error('useUsageLogsContext must be used within UsageLogsProvider')
   }
   return context
+}
+
+export function useOptionalUsageLogsContext() {
+  return useContext(UsageLogsContext)
 }
 
 /**

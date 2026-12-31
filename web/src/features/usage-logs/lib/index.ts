@@ -44,6 +44,7 @@ export {
   getLogTypeConfig,
   isPerCallBilling,
   getDefaultTimeRange,
+  isDefaultTodayRange,
   buildQueryParams,
   buildBaseParams,
   buildApiParams,

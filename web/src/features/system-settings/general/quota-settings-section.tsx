@@ -66,11 +66,32 @@ const rewardAmount = z.coerce
   .max(10000, rewardError)
   .multipleOf(0.01, rewardError)
 
+const limitError = {
+  error: () => i18next.t('Enter a whole number from 1 to 10000.'),
+}
+const windowError = {
+  error: () => i18next.t('Enter a whole number from 0 to 3650.'),
+}
+const dailyLimitError = {
+  error: () => i18next.t('Enter a whole number from 0 to 10000.'),
+}
+
 const quotaSchema = z.object({
   QuotaForNewUser: z.coerce.number().min(0),
   QuotaForInviter: z.coerce.number().min(0),
   QuotaForInvitee: z.coerce.number().min(0),
   TopUpLink: z.string(),
+  invitation_setting: z.object({
+    enabled: z.boolean(),
+    block_same_ip: z.boolean(),
+    max_per_ip: z.int(limitError).min(1, limitError).max(10000, limitError),
+    window_days: z.int(windowError).min(0, windowError).max(3650, windowError),
+    max_per_inviter_per_day: z
+      .int(dailyLimitError)
+      .min(0, dailyLimitError)
+      .max(10000, dailyLimitError),
+    log_blocked: z.boolean(),
+  }),
   general_setting: z.object({
     starlight_enabled: z.boolean(),
     starlight_post_cny: rewardAmount,
@@ -357,6 +378,110 @@ export function QuotaSettingsSection({
                 </FormItem>
               )}
             />
+
+            <SettingsControlGroup>
+              <FormField
+                control={form.control}
+                name='invitation_setting.enabled'
+                render={({ field }) => (
+                  <SettingsSwitchField
+                    controlId={field.name}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                    label={t('Referral abuse prevention')}
+                    description={t(
+                      'The IP limit applies across all inviters (IPv6 is grouped by /64). New users still receive their signup bonus.'
+                    )}
+                  />
+                )}
+              />
+              <SettingsFormGrid>
+                {(
+                  [
+                    [
+                      'invitation_setting.max_per_ip',
+                      t('Maximum rewards per IP'),
+                      1,
+                      10000,
+                      undefined,
+                    ],
+                    [
+                      'invitation_setting.window_days',
+                      t('Rolling window (days)'),
+                      0,
+                      3650,
+                      t('Set to 0 for a lifetime limit.'),
+                    ],
+                    [
+                      'invitation_setting.max_per_inviter_per_day',
+                      t('Maximum rewards per inviter (24h)'),
+                      0,
+                      10000,
+                      t('Set to 0 for no daily per-inviter limit.'),
+                    ],
+                  ] as const
+                ).map(([name, label, min, max, description]) => (
+                  <FormField
+                    key={name}
+                    control={form.control}
+                    name={name}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{label}</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type='number'
+                            inputMode='numeric'
+                            min={min}
+                            max={max}
+                            step={1}
+                            onChange={handleNumberChange(field.onChange)}
+                            disabled={isSubmitting}
+                          />
+                        </FormControl>
+                        {description && (
+                          <FormDescription>{description}</FormDescription>
+                        )}
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ))}
+              </SettingsFormGrid>
+              <FormField
+                control={form.control}
+                name='invitation_setting.block_same_ip'
+                render={({ field }) => (
+                  <SettingsSwitchField
+                    controlId={field.name}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                    label={t(
+                      'Block rewards when both accounts signed up from the same IP'
+                    )}
+                  />
+                )}
+              />
+              <FormField
+                control={form.control}
+                name='invitation_setting.log_blocked'
+                render={({ field }) => (
+                  <SettingsSwitchField
+                    controlId={field.name}
+                    checked={field.value}
+                    onCheckedChange={field.onChange}
+                    disabled={isSubmitting}
+                    label={t('Record why rewards were blocked')}
+                    description={t(
+                      'Show the reason to administrators in the invited users list.'
+                    )}
+                  />
+                )}
+              />
+            </SettingsControlGroup>
 
             <SettingsFormGridItem span='full'>
               <FormField

@@ -58,6 +58,8 @@ const USER_SORTABLE_COLUMNS = new Set<UserSortBy>([
   'username',
   'quota',
   'group',
+  'aff_count',
+  'aff_history_quota',
   'created_at',
   'last_login_at',
 ])
@@ -67,12 +69,20 @@ function isDisabledUserRow(user: User) {
 }
 
 export function UsersTable() {
-  // Following an inviter link starts a new search, including local drafts and selection.
-  const userId = route.useSearch().user_id
-  return <UsersList key={userId} userId={userId} />
+  // Following an inviter or IP link starts a new search, including local drafts and selection.
+  const search = route.useSearch()
+  const userId = search.user_id
+  const registrationIp = search.registration_ip?.trim() || undefined
+  return (
+    <UsersList
+      key={`${userId ?? ''}:${registrationIp ?? ''}`}
+      userId={userId}
+      registrationIp={registrationIp}
+    />
+  )
 }
 
-function UsersList(props: { userId?: number }) {
+function UsersList(props: { userId?: number; registrationIp?: string }) {
   const { t } = useTranslation()
   const [inviter, setInviter] = useState<User | null>(null)
   const columns = useUsersColumns(setInviter)
@@ -160,11 +170,16 @@ function UsersList(props: { userId?: number }) {
       groupFilter,
       inviterSearch,
       props.userId,
+      props.registrationIp,
       sortParams,
       refreshTrigger,
     ],
     queryFn: async () => {
-      const hasFilter = globalFilter?.trim() || inviterSearch || props.userId
+      const hasFilter =
+        globalFilter?.trim() ||
+        inviterSearch ||
+        props.userId ||
+        props.registrationIp
       const hasColumnFilter =
         statusFilter.length > 0 ||
         roleFilter.length > 0 ||
@@ -182,6 +197,7 @@ function UsersList(props: { userId?: number }) {
               keyword: globalFilter,
               user_id: props.userId,
               inviter: inviterSearch,
+              registration_ip: props.registrationIp,
               status: statusFilter[0] ?? '',
               role: roleFilter[0] ?? '',
               group: groupFilter[0] ?? '',
@@ -272,6 +288,26 @@ function UsersList(props: { userId?: number }) {
                   {t('ID')} #{props.userId} ×
                 </Button>
               )}
+              {props.registrationIp && (
+                <Button
+                  variant='outline'
+                  aria-label={`${t('Clear filters')}: ${t('Signup IP')} ${props.registrationIp}`}
+                  onClick={() =>
+                    void navigate({
+                      search: (prev) => ({
+                        ...prev,
+                        registration_ip: undefined,
+                        page: undefined,
+                      }),
+                    })
+                  }
+                >
+                  <span className='max-w-44 truncate font-mono text-xs'>
+                    {t('Signup IP')}: {props.registrationIp}
+                  </span>{' '}
+                  ×
+                </Button>
+              )}
               <Input
                 className='w-full sm:w-52'
                 placeholder={t('Inviter ID or username')}
@@ -283,7 +319,7 @@ function UsersList(props: { userId?: number }) {
               />
             </>
           ),
-          hasAdditionalFilters: Boolean(props.userId),
+          hasAdditionalFilters: Boolean(props.userId || props.registrationIp),
           onReset: () => {
             inviterFilter.resetInput()
             void navigate({ search: { pageSize: pagination.pageSize } })

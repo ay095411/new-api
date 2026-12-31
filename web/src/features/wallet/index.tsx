@@ -406,6 +406,9 @@ export function Wallet(props: WalletProps) {
             {(user || userLoading) && (topupInfo || topupLoading) && (
               <AffiliateRewardsCard
                 user={user}
+                policy={status?.invitation_policy}
+                rewardQuota={status?.inviter_reward_quota}
+                inviteeRewardQuota={status?.invitee_reward_quota}
                 showReferral={
                   props.showReferral && showSubscriptionPanel !== undefined
                 }

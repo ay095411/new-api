@@ -68,6 +68,7 @@ export function AuditLogFilterBar(props: {
   const dateFilter = (
     <LogsFilterField wide>
       <CompactDateTimeRangePicker
+        clearable
         start={
           props.filters.start_timestamp === undefined
             ? undefined

@@ -296,8 +296,16 @@ func SyncOptions(frequency int) {
 
 func validateOptionValue(key string, value string) error {
 	switch key {
-	case "general_setting.starlight_enabled":
+	case "general_setting.starlight_enabled", "invitation_setting.enabled", "invitation_setting.block_same_ip", "invitation_setting.log_blocked":
 		if value != "true" && value != "false" {
+			return common.NewMessage("Invalid parameters")
+		}
+	case "invitation_setting.max_per_ip", "invitation_setting.window_days", "invitation_setting.max_per_inviter_per_day":
+		n, err := strconv.Atoi(value)
+		if err != nil ||
+			(key == "invitation_setting.max_per_ip" && (n < 1 || n > 10000)) ||
+			(key == "invitation_setting.window_days" && (n < 0 || n > 3650)) ||
+			(key == "invitation_setting.max_per_inviter_per_day" && (n < 0 || n > 10000)) {
 			return common.NewMessage("Invalid parameters")
 		}
 	case "general_setting.starlight_post_cny", "general_setting.starlight_likes_cny":
@@ -367,7 +375,8 @@ func validateOptionValue(key string, value string) error {
 
 func UpdateOption(key string, value string) error {
 	switch key {
-	case "general_setting.starlight_enabled", "general_setting.starlight_post_cny", "general_setting.starlight_likes_cny", "QuotaForNewUser", "QuotaForInviter":
+	case "general_setting.starlight_enabled", "general_setting.starlight_post_cny", "general_setting.starlight_likes_cny", "QuotaForNewUser", "QuotaForInviter", "QuotaForInvitee",
+		"invitation_setting.enabled", "invitation_setting.block_same_ip", "invitation_setting.log_blocked", "invitation_setting.max_per_ip", "invitation_setting.window_days", "invitation_setting.max_per_inviter_per_day":
 		// A failed save must not turn on a promotion or change live grants.
 		return UpdateOptionsBulk(map[string]string{key: value})
 	}

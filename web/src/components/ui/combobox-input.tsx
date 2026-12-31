@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Check, ChevronsUpDown, X } from 'lucide-react'
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -42,6 +42,7 @@ interface ComboboxInputProps {
   popupClassName?: string
   id?: string
   allowCustomValue?: boolean
+  clearable?: boolean
   openOnFocus?: boolean
   disabled?: boolean
   onKeyDown?: React.KeyboardEventHandler<HTMLInputElement>
@@ -60,6 +61,7 @@ export function ComboboxInput({
   popupClassName,
   id,
   allowCustomValue = false,
+  clearable = false,
   openOnFocus = true,
   disabled = false,
   onKeyDown,
@@ -280,8 +282,27 @@ export function ComboboxInput({
           handleKeyDown(event)
           if (!event.defaultPrevented) onKeyDown?.(event)
         }}
-        className={cn('pr-9', className)}
+        className={cn(clearable && value ? 'pr-14' : 'pr-9', className)}
       />
+      {clearable && value && !disabled && (
+        <button
+          type='button'
+          tabIndex={-1}
+          aria-label={t('Clear')}
+          onMouseDown={(e) => {
+            e.preventDefault()
+          }}
+          onClick={() => {
+            onValueChange('')
+            setSearchValue('')
+            setSearchChanged(false)
+            setOpen(false)
+          }}
+          className='text-muted-foreground hover:text-foreground absolute top-1/2 right-8 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded-sm transition-colors'
+        >
+          <X className='size-3.5' aria-hidden='true' />
+        </button>
+      )}
       <ChevronsUpDown className='pointer-events-none absolute top-1/2 right-3 size-4 shrink-0 -translate-y-1/2 opacity-50' />
 
       {showDropdown &&

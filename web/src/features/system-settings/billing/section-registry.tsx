@@ -63,6 +63,15 @@ const BILLING_SECTIONS = [
           QuotaForNewUser: settings.QuotaForNewUser,
           QuotaForInviter: settings.QuotaForInviter,
           QuotaForInvitee: settings.QuotaForInvitee,
+          invitation_setting: {
+            enabled: settings['invitation_setting.enabled'],
+            block_same_ip: settings['invitation_setting.block_same_ip'],
+            max_per_ip: settings['invitation_setting.max_per_ip'],
+            window_days: settings['invitation_setting.window_days'],
+            max_per_inviter_per_day:
+              settings['invitation_setting.max_per_inviter_per_day'],
+            log_blocked: settings['invitation_setting.log_blocked'],
+          },
           TopUpLink: settings.TopUpLink,
           general_setting: {
             starlight_enabled: settings['general_setting.starlight_enabled'],

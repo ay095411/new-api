@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -214,6 +215,23 @@ func writeLoginResponse(c *gin.Context, user *model.User, bundle *service.AuthBu
 	})
 }
 
+// Use Gin's trusted proxy chain for both password and third-party signups.
+// Never accept a registration address from the account payload or a raw header.
+func registrationIP(c *gin.Context) string {
+	if c == nil || c.Request == nil {
+		return ""
+	}
+	ip, err := netip.ParseAddr(c.ClientIP())
+	if err != nil || ip.Zone() != "" {
+		return ""
+	}
+	ip = ip.Unmap()
+	if ip.IsUnspecified() || ip.IsMulticast() || ip == netip.AddrFrom4([4]byte{255, 255, 255, 255}) {
+		return ""
+	}
+	return ip.String()
+}
+
 func Register(c *gin.Context) {
 	if !common.RegisterEnabled {
 		common.ApiErrorT(c, "New user registration has been disabled by administrator")
@@ -274,11 +292,11 @@ func Register(c *gin.Context) {
 	affCode := user.AffCode // this code is the inviter's code, not the user's own code
 	inviterId, _ := model.GetUserIdByAffCode(affCode)
 	cleanUser := model.User{
-		Username:    user.Username,
-		Password:    user.Password,
-		DisplayName: user.Username,
-		InviterId:   inviterId,
-		Role:        common.RoleCommonUser, // 明确设置角色为普通用户
+		Username:       user.Username,
+		Password:       user.Password,
+		DisplayName:    user.Username,
+		RegistrationIP: registrationIP(c),
+		Role:           common.RoleCommonUser, // 明确设置角色为普通用户
 	}
 	if common.EmailVerificationEnabled {
 		cleanUser.Email = user.Email
@@ -341,9 +359,16 @@ func GetAllUsers(c *gin.Context) {
 
 func SearchUsers(c *gin.Context) {
 	filter := model.UserListFilter{
-		Keyword: c.Query("keyword"),
-		Group:   c.Query("group"),
-		Inviter: c.Query("inviter"),
+		Keyword:        c.Query("keyword"),
+		Group:          c.Query("group"),
+		Inviter:        c.Query("inviter"),
+		RegistrationIP: c.Query("registration_ip"),
+	}
+	if rawIP := strings.TrimSpace(filter.RegistrationIP); rawIP != "" {
+		if _, _, ok := model.ParseInvitationIPFilter(rawIP); !ok {
+			common.ApiErrorT(c, "Invalid parameters")
+			return
+		}
 	}
 	for key, target := range map[string]*int{"user_id": &filter.UserID, "inviter_id": &filter.InviterID} {
 		if value, ok := c.GetQuery(key); ok {
@@ -470,6 +495,12 @@ func GetSelf(c *gin.Context) {
 		return
 	}
 	responseData := buildSelfUserData(user)
+	inviteeCounts, err := model.CountInviteesByInviters(model.DB, []int{id})
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	responseData["invitee_count"] = inviteeCounts[id]
 	// The authenticated role is loaded from GetUserCache. It should equal the
 	// row role, but use it for capabilities so GetSelf and login/refresh remain
 	// consistent with the authorization decision made for this request.
@@ -1053,7 +1084,7 @@ func CreateUser(c *gin.Context) {
 			return
 		}
 	}
-	cleanUser.FinishInsert(0)
+	cleanUser.FinishInsert()
 
 	auditParams["username"] = cleanUser.Username
 	recordManageAuditFor(c, cleanUser.Id, "user.create", auditParams)

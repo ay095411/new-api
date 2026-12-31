@@ -268,7 +268,6 @@ export function useUsersColumns(
               : formatQuota(row.original.aff_history_quota)}
           </span>
         ),
-        enableSorting: false,
         size: 152,
         meta: { mobileOrder: 70 },
       },

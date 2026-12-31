@@ -282,6 +282,12 @@ export type BillingSettings = {
   QuotaForNewUser: number
   QuotaForInviter: number
   QuotaForInvitee: number
+  'invitation_setting.enabled': boolean
+  'invitation_setting.block_same_ip': boolean
+  'invitation_setting.max_per_ip': number
+  'invitation_setting.window_days': number
+  'invitation_setting.max_per_inviter_per_day': number
+  'invitation_setting.log_blocked': boolean
   'general_setting.starlight_enabled': boolean
   'general_setting.starlight_post_cny': number
   'general_setting.starlight_likes_cny': number

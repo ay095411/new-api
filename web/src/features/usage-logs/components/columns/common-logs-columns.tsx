@@ -78,10 +78,14 @@ import {
 import type { LogOtherData } from '../../types'
 import { DetailsDialog } from '../dialogs/details-dialog'
 import { LogCostDisplay } from '../log-cost-display'
+import { QuickFilterButton } from '../logs-filter-toolbar'
 import { ModelBadge } from '../model-badge'
 import { RequestPluginLogMarker } from '../request-plugin-record'
 import { TimingMetricsCell, StreamTpsCell } from '../timing-metrics-cell'
-import { useUsageLogsContext } from '../usage-logs-provider'
+import {
+  useOptionalUsageLogsContext,
+  useUsageLogsContext,
+} from '../usage-logs-provider'
 
 interface DetailSegment {
   text: string
@@ -405,6 +409,7 @@ export function useCommonLogsColumns(
               sensitiveVisible,
               setAffinityTarget,
               setAffinityDialogOpen,
+              applyQuickFilter,
             } = useUsageLogsContext()
             const log = row.original
 
@@ -436,7 +441,7 @@ export function useCommonLogsColumns(
                 <Tooltip>
                   <TooltipTrigger
                     render={
-                      <div className='flex max-w-[160px] flex-col gap-0.5' />
+                      <div className='group/cell flex max-w-[160px] flex-col gap-0.5' />
                     }
                   >
                     <div className='relative inline-flex w-fit items-center gap-1'>
@@ -448,6 +453,16 @@ export function useCommonLogsColumns(
                         showDot={false}
                         className='font-mono'
                       />
+                      {applyQuickFilter && log.channel > 0 && (
+                        <QuickFilterButton
+                          label={t('Filter by channel #{{id}}', {
+                            id: log.channel,
+                          })}
+                          onClick={() =>
+                            applyQuickFilter({ channel: String(log.channel) })
+                          }
+                        />
+                      )}
                       {showMultiKeyIndex && (
                         <StatusBadge
                           label={String(multiKeyIndex)}
@@ -565,53 +580,64 @@ export function useCommonLogsColumns(
               sensitiveVisible,
               setSelectedUserId,
               setUserInfoDialogOpen,
+              applyQuickFilter,
             } = useUsageLogsContext()
             const log = row.original
 
             if (!log.username) return null
 
             return (
-              <button
-                type='button'
-                className='flex items-center gap-1.5 text-left'
-                onClick={(e) => {
-                  e.stopPropagation()
-                  setSelectedUserId(log.user_id)
-                  setUserInfoDialogOpen(true)
-                }}
-              >
-                <Avatar className='ring-border/60 size-6 ring-1 max-sm:hidden'>
-                  <AvatarFallback
-                    className={cn(
-                      'text-[11px] font-semibold',
-                      !sensitiveVisible && 'bg-muted text-muted-foreground'
-                    )}
-                    style={
-                      sensitiveVisible
-                        ? getUserAvatarStyle(log.username)
-                        : undefined
-                    }
-                  >
-                    {sensitiveVisible
-                      ? getUserAvatarFallback(log.username)
-                      : '•'}
-                  </AvatarFallback>
-                </Avatar>
-                <TooltipProvider delay={300}>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <span className='text-muted-foreground max-w-[100px] truncate text-sm hover:underline' />
+              <div className='group/cell inline-flex max-w-full items-center gap-1'>
+                <button
+                  type='button'
+                  className='flex items-center gap-1.5 text-left'
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setSelectedUserId(log.user_id)
+                    setUserInfoDialogOpen(true)
+                  }}
+                >
+                  <Avatar className='ring-border/60 size-6 ring-1 max-sm:hidden'>
+                    <AvatarFallback
+                      className={cn(
+                        'text-[11px] font-semibold',
+                        !sensitiveVisible && 'bg-muted text-muted-foreground'
+                      )}
+                      style={
+                        sensitiveVisible
+                          ? getUserAvatarStyle(log.username)
+                          : undefined
                       }
                     >
-                      {sensitiveVisible ? log.username : '••••'}
-                    </TooltipTrigger>
-                    {sensitiveVisible && log.username.length > 12 && (
-                      <TooltipContent side='top'>{log.username}</TooltipContent>
-                    )}
-                  </Tooltip>
-                </TooltipProvider>
-              </button>
+                      {sensitiveVisible
+                        ? getUserAvatarFallback(log.username)
+                        : '•'}
+                    </AvatarFallback>
+                  </Avatar>
+                  <TooltipProvider delay={300}>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span className='text-muted-foreground max-w-[100px] truncate text-sm hover:underline' />
+                        }
+                      >
+                        {sensitiveVisible ? log.username : '••••'}
+                      </TooltipTrigger>
+                      {sensitiveVisible && log.username.length > 12 && (
+                        <TooltipContent side='top'>
+                          {log.username}
+                        </TooltipContent>
+                      )}
+                    </Tooltip>
+                  </TooltipProvider>
+                </button>
+                {applyQuickFilter && (
+                  <QuickFilterButton
+                    label={t('Filter by user')}
+                    onClick={() => applyQuickFilter({ username: log.username })}
+                  />
+                )}
+              </div>
             )
           },
         }
@@ -622,7 +648,7 @@ export function useCommonLogsColumns(
       accessorKey: 'token_name',
       header: t('Token'),
       cell: function TokenNameCell({ row }) {
-        const { sensitiveVisible } = useUsageLogsContext()
+        const { sensitiveVisible, applyQuickFilter } = useUsageLogsContext()
         const log = row.original
         if (!isDisplayableLogType(log.type)) return null
 
@@ -636,28 +662,36 @@ export function useCommonLogsColumns(
         const groupRatio = getGroupRatio(other)
 
         return (
-          <div className='flex max-w-[200px] flex-col gap-0.5'>
-            <TooltipProvider delay={300}>
-              <Tooltip>
-                <TooltipTrigger render={<div className='max-w-full' />}>
-                  <StatusBadge
-                    label={displayName}
-                    icon={KeyRound}
-                    copyText={sensitiveVisible ? log.token_name : undefined}
-                    size='sm'
-                    showDot={false}
-                    className='border-border/60 bg-muted/30 text-foreground h-6 max-w-full gap-1.5 overflow-hidden rounded-md border px-2 py-0.5 [font-family:var(--font-body)]'
-                  />
-                </TooltipTrigger>
-                {sensitiveVisible && tokenName.length > 16 && (
-                  <TooltipContent side='top' className='max-w-xs break-all'>
-                    {tokenName}
-                  </TooltipContent>
-                )}
-              </Tooltip>
-            </TooltipProvider>
+          <div className='group/cell flex max-w-[200px] flex-col gap-0.5'>
+            <div className='flex min-w-0 items-center gap-1'>
+              <TooltipProvider delay={300}>
+                <Tooltip>
+                  <TooltipTrigger render={<div className='min-w-0' />}>
+                    <StatusBadge
+                      label={displayName}
+                      icon={KeyRound}
+                      copyText={sensitiveVisible ? log.token_name : undefined}
+                      size='sm'
+                      showDot={false}
+                      className='border-border/60 bg-muted/30 text-foreground h-6 max-w-full gap-1.5 overflow-hidden rounded-md border px-2 py-0.5 [font-family:var(--font-body)]'
+                    />
+                  </TooltipTrigger>
+                  {sensitiveVisible && tokenName.length > 16 && (
+                    <TooltipContent side='top' className='max-w-xs break-all'>
+                      {tokenName}
+                    </TooltipContent>
+                  )}
+                </Tooltip>
+              </TooltipProvider>
+              {applyQuickFilter && log.token_name && (
+                <QuickFilterButton
+                  label={t('Filter by token')}
+                  onClick={() => applyQuickFilter({ token: log.token_name })}
+                />
+              )}
+            </div>
             {(group || groupRatio != null) && (
-              <span className='block max-w-full truncate text-xs leading-none'>
+              <span className='inline-flex max-w-full items-center gap-1 truncate text-xs leading-none'>
                 {group ? (
                   <GroupBadge
                     group={group}
@@ -667,12 +701,17 @@ export function useCommonLogsColumns(
                     className='inline align-baseline text-xs leading-none [&>span]:leading-none'
                   />
                 ) : null}
-                {group && groupRatio != null ? ' ' : null}
                 {groupRatio != null ? (
                   <span className='text-muted-foreground/60 relative top-px align-baseline tabular-nums'>
                     {formatRatioCompact(groupRatio)}x
                   </span>
                 ) : null}
+                {applyQuickFilter && group && (
+                  <QuickFilterButton
+                    label={t('Filter by group')}
+                    onClick={() => applyQuickFilter({ group })}
+                  />
+                )}
               </span>
             )}
           </div>
@@ -685,6 +724,8 @@ export function useCommonLogsColumns(
         accessorKey: 'model_name',
         header: t('Model'),
         cell: function ModelCell({ row }) {
+          const applyQuickFilter =
+            useOptionalUsageLogsContext()?.applyQuickFilter
           const log = row.original
           if (!isDisplayableLogType(log.type)) return null
 
@@ -692,12 +733,20 @@ export function useCommonLogsColumns(
           const requestPlugins = parseLogOther(log.other)?.request_plugins
 
           return (
-            <div className='flex w-fit flex-col gap-0.5'>
-              <ModelBadge
-                modelName={modelInfo.name}
-                actualModel={isAdmin ? modelInfo.actualModel : undefined}
-                responseModel={isAdmin ? modelInfo.responseModel : undefined}
-              />
+            <div className='group/cell flex w-fit flex-col gap-0.5'>
+              <div className='flex items-center gap-1'>
+                <ModelBadge
+                  modelName={modelInfo.name}
+                  actualModel={isAdmin ? modelInfo.actualModel : undefined}
+                  responseModel={isAdmin ? modelInfo.responseModel : undefined}
+                />
+                {applyQuickFilter && log.model_name && (
+                  <QuickFilterButton
+                    label={t('Filter by model')}
+                    onClick={() => applyQuickFilter({ model: log.model_name })}
+                  />
+                )}
+              </div>
               {requestPlugins?.length ? (
                 <RequestPluginLogMarker items={requestPlugins} />
               ) : null}

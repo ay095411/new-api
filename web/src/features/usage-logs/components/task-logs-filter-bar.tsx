@@ -16,17 +16,22 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQueryClient, useIsFetching } from '@tanstack/react-query'
+import { useQueryClient, useIsFetching, useQuery } from '@tanstack/react-query'
 import { useNavigate, getRouteApi } from '@tanstack/react-router'
-import { type Table } from '@tanstack/react-table'
-import { useState, useEffect, useCallback } from 'react'
+import type { Table } from '@tanstack/react-table'
+import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Combobox } from '@/components/ui/combobox'
+import type { ComboboxInputOption } from '@/components/ui/combobox-input'
+import { api } from '@/lib/api'
+
 import { buildSearchParams } from '../lib/filter'
-import { getDefaultTimeRange } from '../lib/utils'
+import { getDefaultTimeRange, isDefaultTodayRange } from '../lib/utils'
 import type { DrawingLogFilters, LogCategory, TaskLogFilters } from '../types'
 import { CompactDateTimeRangePicker } from './compact-date-time-range-picker'
 import {
+  ActiveFilterChip,
   LogsFilterField,
   LogsFilterInput,
   LogsFilterToolbar,
@@ -72,6 +77,44 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
   const { isAdminView: isAdmin } = useLogsViewScope()
   const fetchingLogs = useIsFetching({ queryKey: ['logs'] })
 
+  const { data: adminChannels } = useQuery({
+    queryKey: ['usage-logs-filter-channels'],
+    queryFn: async () => {
+      const res = await api.get<{
+        success?: boolean
+        data?: { items?: Array<{ id?: unknown; name?: unknown }> }
+      }>('/api/channel?p=1&page_size=100', { skipErrorHandler: true })
+      const items = res.data?.data?.items
+      if (!Array.isArray(items)) return []
+      return items
+        .filter(
+          (item): item is { id: number; name?: string } =>
+            typeof item?.id === 'number' && item.id > 0
+        )
+        .map((item) => ({
+          id: String(item.id),
+          name: typeof item.name === 'string' ? item.name.trim() : '',
+        }))
+    },
+    enabled: isAdmin,
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  })
+
+  const channelOptions = useMemo<ComboboxInputOption[]>(
+    () =>
+      (adminChannels ?? []).map((item) => ({
+        value: item.id,
+        label: item.name ? `#${item.id} · ${item.name}` : `#${item.id}`,
+      })),
+    [adminChannels]
+  )
+
+  const channelLabelMap = useMemo(
+    () => new Map(channelOptions.map((item) => [item.value, item.label])),
+    [channelOptions]
+  )
+
   const [filters, setFilters] = useState<TaskLogsFilters>(() => {
     const { start, end } = getDefaultTimeRange()
     return { startTime: start, endTime: end }
@@ -88,15 +131,19 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
         ? { channel: String(searchParams.channel) }
         : {}),
     }
+    const filterText =
+      searchParams.filter != null && String(searchParams.filter) !== ''
+        ? String(searchParams.filter)
+        : undefined
     const next: TaskLogsFilters =
       props.logCategory === 'drawing'
         ? {
             ...baseFilters,
-            ...(searchParams.filter ? { mjId: searchParams.filter } : {}),
+            ...(filterText ? { mjId: filterText } : {}),
           }
         : {
             ...baseFilters,
-            ...(searchParams.filter ? { taskId: searchParams.filter } : {}),
+            ...(filterText ? { taskId: filterText } : {}),
           }
 
     setFilters(next)
@@ -115,18 +162,21 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
     []
   )
 
-  const handleApply = useCallback(() => {
-    const filterParams = buildSearchParams(filters, props.logCategory)
-    navigate({
-      to: '/usage-logs/$section',
-      params: { section: props.logCategory },
-      search: {
-        ...filterParams,
-        page: 1,
-      },
-    })
-    queryClient.invalidateQueries({ queryKey: ['logs'] })
-  }, [filters, navigate, props.logCategory, queryClient])
+  const handleApply = useCallback(
+    (nextFilters: TaskLogsFilters = filters) => {
+      const filterParams = buildSearchParams(nextFilters, props.logCategory)
+      navigate({
+        to: '/usage-logs/$section',
+        params: { section: props.logCategory },
+        search: {
+          ...filterParams,
+          page: 1,
+        },
+      })
+      queryClient.invalidateQueries({ queryKey: ['logs'] })
+    },
+    [filters, navigate, props.logCategory, queryClient]
+  )
 
   const handleReset = useCallback(() => {
     const { start, end } = getDefaultTimeRange()
@@ -164,15 +214,52 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
     props.logCategory === 'drawing'
       ? t('Filter by MjProxy task ID')
       : t('Filter by task ID')
-  const hasAdditionalFilters = !!filterValue || !!filters.channel
+  const hasCustomTimeRange =
+    (searchParams.startTime != null || searchParams.endTime != null) &&
+    !isDefaultTodayRange(filters.startTime, filters.endTime)
+  const hasAdditionalFilters =
+    !!filterValue || !!filters.channel || hasCustomTimeRange
+  const hasPendingChanges =
+    String(filterValue).trim() !== String(searchParams.filter ?? '').trim() ||
+    (isAdmin &&
+      String(filters.channel ?? '').trim() !==
+        String(searchParams.channel ?? '').trim())
+
+  const activeFilterChips: Array<{
+    key: string
+    label: string
+    value: string
+    onRemove: () => void
+  }> = []
+  if (searchParams.filter != null && String(searchParams.filter) !== '') {
+    activeFilterChips.push({
+      key: 'taskId',
+      label: t('Task ID'),
+      value: String(searchParams.filter),
+      onRemove: () =>
+        handleApply(setFilterValue(filters, props.logCategory, '')),
+    })
+  }
+  if (isAdmin && searchParams.channel) {
+    const channelId = String(searchParams.channel)
+    activeFilterChips.push({
+      key: 'channel',
+      label: t('Channel'),
+      value: channelLabelMap.get(channelId) ?? `#${channelId}`,
+      onRemove: () => handleApply({ ...filters, channel: undefined }),
+    })
+  }
+
   const dateRangeFilter = (
     <LogsFilterField wide>
       <CompactDateTimeRangePicker
         start={filters.startTime}
         end={filters.endTime}
         onChange={({ start, end }) => {
+          const nextFilters = { ...filters, startTime: start, endTime: end }
           handleChange('startTime', start)
           handleChange('endTime', end)
+          handleApply(nextFilters)
         }}
       />
     </LogsFilterField>
@@ -184,16 +271,23 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
         placeholder={placeholder}
         value={filterValue}
         onChange={(e) => handleFilterChange(e.target.value)}
+        onClear={() => handleFilterChange('')}
         onKeyDown={handleKeyDown}
       />
     </LogsFilterField>
   )
   const channelFilter = isAdmin ? (
     <LogsFilterField>
-      <LogsFilterInput
+      <Combobox
+        options={channelOptions}
+        allowCustomValue
+        clearable
+        aria-label={t('Channel ID')}
+        emptyText={t('No channel found.')}
         placeholder={t('Channel ID')}
+        className='h-8 min-w-0 text-sm leading-5'
         value={filters.channel || ''}
-        onChange={(e) => handleChange('channel', e.target.value)}
+        onValueChange={(value) => handleChange('channel', value ?? '')}
         onKeyDown={handleKeyDown}
       />
     </LogsFilterField>
@@ -209,6 +303,18 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
           {channelFilter}
         </>
       }
+      activeFilters={
+        activeFilterChips.length > 0
+          ? activeFilterChips.map((chip) => (
+              <ActiveFilterChip
+                key={chip.key}
+                label={chip.label}
+                value={chip.value}
+                onRemove={chip.onRemove}
+              />
+            ))
+          : undefined
+      }
       mobilePinnedFilters={dateRangeFilter}
       mobileFilters={
         <>
@@ -218,7 +324,8 @@ export function TaskLogsFilterBar<TData>(props: TaskLogsFilterBarProps<TData>) {
       }
       mobileFilterCount={[filterValue, filters.channel].filter(Boolean).length}
       hasActiveFilters={hasAdditionalFilters}
-      onSearch={handleApply}
+      hasPendingChanges={hasPendingChanges}
+      onSearch={() => handleApply()}
       searchLoading={fetchingLogs > 0}
       onReset={handleReset}
     />
